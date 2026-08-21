@@ -12,12 +12,20 @@ kubectl create namespace argocd
 ```
 3. Apply ArgoCD manifest installation file from ArgoCD [github repository](https://github.com/argoproj/argo-cd/releases) 
 ```bash
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v2.8.4/manifests/install.yaml
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.1/manifests/install.yaml
 ```
 4. Verify the installation by getting all the objects in the ArgoCD namespace.
 ```bash
 kubectl get all -n argocd
 ```
+5. Wait for the ArgoCD server to be ready, then bootstrap ArgoCD to manage itself by applying the
+   `AppProject` and root `Application` in this repo's `argocd/` folder.
+```bash
+kubectl wait --for=condition=available --timeout=120s deployment/argocd-server -n argocd
+kubectl apply -k argocd/
+```
+   From this point on, ArgoCD watches its own `argocd/` path in this repo — future changes to
+   `application.yaml`/`project.yaml` sync automatically instead of needing another `kubectl apply`.
 
 # Access ArgoCD UI
 1. Run port forwarding from the argocd-server service
