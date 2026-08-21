@@ -1,7 +1,10 @@
 # Installing ArgoCD
-1. Start minikube cluster.
+This installs into the `mgmt` kind cluster from [home-platform-lab](https://github.com/agapasieka/home-platform-lab),
+which manages `dev` and `staging` via GitOps. Create the clusters there first, then run these steps here.
+
+1. Switch context to the mgmt cluster.
 ```bash
-minikube start --driver=docker
+kubectl config use-context kind-mgmt
 ```
 2. Create a namespace for argocd
 ```bash
