@@ -4,7 +4,7 @@ metadata:
   name: argocd
   namespace: argocd
 spec:
-  project: default
+  project: argocd-project
   source:
     repoURL: https://github.com/agapasieka/infra-argocd.git
     targetRevision: HEAD
