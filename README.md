@@ -38,3 +38,62 @@ kubectl port-forward svc/argocd-server -n argocd 8080:443
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo
 ```
 4. The default login username is ```admin``` with the password we retrieve above
+
+# Registering Target Clusters (dev, staging)
+
+By default ArgoCD only manages the cluster it runs in. To deploy into `dev` and `staging`
+(both separate kind clusters), each needs to be registered as a target cluster — a labeled
+`Secret` in the `argocd` namespace containing that cluster's API server address, a bearer
+token, and its CA certificate.
+
+**Network note**: all three kind clusters (`mgmt`, `dev`, `staging`) sit on the same Docker
+`kind` network. Your local kubeconfig points each cluster's API server at
+`https://127.0.0.1:<random-port>` (the host-mapped port) — that's meaningless from inside a
+pod. Use each control-plane container's internal Docker IP instead
+(`docker network inspect kind` to find them).
+
+**No secrets committed to git**: the cluster Secret contains a real bearer token and CA data,
+so it's never committed as-is. `bootstrap/clusters/*.yaml.example` holds the non-sensitive
+shape (structure, `server`, label) for reference — the real Secret is generated and applied
+directly with `kubectl` from your terminal, straight to the `mgmt` cluster.
+
+1. In the target cluster, create a ServiceAccount ArgoCD will use and grab a long-lived token:
+```bash
+kubectl config use-context kind-dev
+kubectl create serviceaccount argocd-manager -n kube-system
+kubectl create clusterrolebinding argocd-manager-role --clusterrole=cluster-admin --serviceaccount=kube-system:argocd-manager
+TOKEN=$(kubectl create token argocd-manager -n kube-system --duration=87600h)
+CA_DATA=$(kubectl config view --raw --minify --flatten -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')
+```
+2. Switch back to `mgmt` and apply the cluster Secret (see `bootstrap/clusters/dev-cluster-secret.yaml.example`
+   for the full shape):
+```bash
+kubectl config use-context kind-mgmt
+kubectl apply -f -  <<EOF
+apiVersion: v1
+kind: Secret
+metadata:
+  name: kind-dev-cluster
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: cluster
+type: Opaque
+stringData:
+  name: kind-dev
+  server: https://<dev-control-plane-ip>:6443
+  config: |
+    {
+      "bearerToken": "$TOKEN",
+      "tlsClientConfig": {
+        "insecure": false,
+        "caData": "$CA_DATA"
+      }
+    }
+EOF
+```
+3. Repeat for `staging`.
+4. Verify: `kubectl get secret -n argocd -l argocd.argoproj.io/secret-type=cluster`
+
+These bearer tokens are bootstrap credentials for the GitOps machinery itself, not application
+secrets — they're a candidate to migrate into Vault once Phase 7 exists, same as the repo
+credential above, but there's no chicken-and-egg problem forcing that now.
