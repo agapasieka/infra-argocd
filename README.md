@@ -27,6 +27,16 @@ kubectl apply -k argocd/
    From this point on, ArgoCD watches its own `argocd/` path in this repo — future changes to
    `application.yaml`/`project.yaml` sync automatically instead of needing another `kubectl apply`.
 
+# App of Apps
+
+`argocd/apps-root.yaml` is a second `Application` (also picked up automatically, since it lives
+in the already-watched `argocd/` path) that recursively watches `apps/`. Any `Application`
+manifest committed under `apps/<name>/` — e.g. `apps/podinfo/application.yaml` — gets discovered
+and synced automatically from then on. No manual `kubectl apply` needed per app; that step is
+only ever required once, for the root `argocd/` bootstrap itself.
+
+Root App (`argocd`) → Platform App (`apps-root`) → Application Apps (`apps/podinfo`, …)
+
 # Access ArgoCD UI
 1. Run port forwarding from the argocd-server service
 ```bash

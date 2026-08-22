@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: podinfo
+  namespace: argocd
+spec:
+  project: argocd-project
+  sources:
+    - repoURL: https://github.com/agapasieka/infra-helm-charts.git
+      targetRevision: HEAD
+      path: microservice
+      helm:
+        valueFiles:
+          - $values/clusters/dev/values.yaml
+    - repoURL: https://github.com/agapasieka/home-platform-lab.git
+      targetRevision: HEAD
+      ref: values
+  destination:
+    name: kind-dev
+    namespace: podinfo
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
