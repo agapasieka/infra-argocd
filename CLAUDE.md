@@ -1,0 +1,36 @@
+# infra-argocd
+
+GitOps repo for Argo CD on the `kind-mgmt` cluster (clusters come from
+`home-platform-lab`). Argo CD deploys `dev` and `staging` from here.
+
+## Merging to master = deploying
+- Argo CD auto-syncs from `master`. A merged PR changes the live clusters, so
+  every change goes through a branch + PR. Never push to master.
+- Make changes in Git, not with `kubectl apply/patch/edit`. The only manual
+  `kubectl apply` is the one-time bootstrap (`kubectl apply -k argocd/`) in the README.
+  A hook asks before any mutating `kubectl` command.
+
+## Layout
+- `argocd/`: the root app. Argo CD manages itself from here (`project.yaml`,
+  `application.yaml`, `apps-root.yaml`, `kustomization.yaml`).
+- `apps/<name>/application.yaml`: one `Application` per app, found automatically by
+  `apps-root`. Adding a folder here is how you deploy something new.
+- Platform tools (Falco, Crossplane, Vault, …): shared values go in
+  `base/<tool>/default.yaml`, per-cluster overrides go in `clusters/<cluster>/<tool>/values.yaml`,
+  and there is **one Application per cluster** (`apps/<tool>-<cluster>/`), multi-source
+  with `$values`.
+- `apps/podinfo` uses the same multi-source pattern, but its chart comes from
+  `infra-helm-charts` and its values from `home-platform-lab`.
+
+## Rules
+- `bootstrap/clusters/` holds only `*.example` templates. Never create the filled-in
+  secret (token/CA data). It is gitignored and a hook blocks writing it.
+- The AppProject in `argocd/project.yaml` is deliberately permissive (wildcard
+  destinations). Don't narrow it without asking, because apps target clusters by name.
+- Pin versions: Argo CD install URL tag, chart `targetRevision`s. No `latest`/`HEAD`
+  for upstream charts.
+- Keep the README in sync when adding a pattern or bootstrap step.
+
+## Checking changes
+- A hook checks that edited YAML parses and runs `kustomize build argocd/` after edits there.
+- Manual checks: `kustomize build argocd/` and `kubectl kustomize argocd/` (client-side, safe).
