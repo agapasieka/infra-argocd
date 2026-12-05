@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# PostToolUse hook for infra-argocd (Write | Edit | MultiEdit).
+# After Claude edits a YAML file: check it parses (all documents), and if it is
+# under argocd/ also check `kustomize build argocd/` still renders.
+# Exit 2 = feed the error back to Claude so it fixes the file.
+# Uses macOS system Ruby + kustomize, so nothing extra to install.
+
+input=$(cat)
+f=$(jq -r '.tool_input.file_path // empty' <<<"$input")
+[[ "$f" == *.yaml || "$f" == *.yml ]] || exit 0
+[[ -f "$f" ]] || exit 0
+root="${CLAUDE_PROJECT_DIR:-$(git -C "$(dirname "$f")" rev-parse --show-toplevel 2>/dev/null)}"
+
+if command -v ruby >/dev/null; then
+  if ! err=$(ruby -ryaml -e 'YAML.load_stream(File.read(ARGV[0]))' "$f" 2>&1); then
+    echo "YAML parse error in ${f#$root/}:" >&2
+    echo "$err" | grep -v '^\s*from ' | head -5 >&2
+    exit 2
+  fi
+fi
+
+if [[ "$f" == "$root/argocd/"* ]] && command -v kustomize >/dev/null; then
+  if ! err=$(kustomize build "$root/argocd" 2>&1 >/dev/null); then
+    echo "kustomize build argocd/ failed after editing ${f#$root/}:" >&2
+    echo "$err" | head -10 >&2
+    exit 2
+  fi
+fi
+exit 0

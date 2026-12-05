@@ -1,0 +1,7 @@
+# Filled-in cluster registration secrets (token + CA). Only the *.example
+# templates are committed; real ones are applied by hand and never stored.
+bootstrap/clusters/*
+!bootstrap/clusters/*.example
+
+# Personal Claude Code settings
+.claude/settings.local.json
