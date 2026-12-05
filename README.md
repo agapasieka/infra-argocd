@@ -37,6 +37,21 @@ only ever required once, for the root `argocd/` bootstrap itself.
 
 Root App (`argocd`) → Platform App (`apps-root`) → Application Apps (`apps/podinfo`, …)
 
+# Platform tool values layering
+
+Shared platform tools (Falco, Crossplane, Vault, …) still get an `Application` under `apps/`
+like any other app — same `apps-root` discovery, nothing new there. What differs is where their
+Helm values come from: `base/<tool>/default.yaml` holds values shared across every cluster that
+runs the tool, `clusters/<cluster>/<tool>/values.yaml` holds that cluster's overrides, and the
+`Application` is multi-source — chart from the tool's own upstream Helm repo, values layered
+from both files in this repo via `$values`. One `Application` per cluster the tool runs on
+(e.g. `apps/falco-mgmt/`, and `apps/falco-dev/` too if Falco later runs there), since a single
+`Application` can only target one destination cluster.
+
+This is distinct from `apps/podinfo/`, which uses the same multi-source mechanism but pulls its
+chart from `infra-helm-charts` (something we author) and its values from `home-platform-lab`
+(per-environment, not shared platform defaults) — different repos, same underlying pattern.
+
 # Access ArgoCD UI
 1. Run port forwarding from the argocd-server service
 ```bash
