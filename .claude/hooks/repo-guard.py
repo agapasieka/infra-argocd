@@ -55,12 +55,23 @@ if tool == "Bash":
             continue
         decide("ask", f"GitOps repo: `{part.strip()}` changes a live cluster outside Argo CD "
                       "(drift). Prefer committing the change under argocd/ or apps/. Run it anyway?")
+    # Fallback for kubectl hidden inside wrappers (bash -c "...", eval, xargs, ssh):
+    # any mutating verb after `kubectl` anywhere in the raw string needs approval.
+    if re.search(r"\bkubectl\b[^;&|\n]*(?<![\w./=-])(" + "|".join(MUTATING) + r")(?![\w.=-])", cmd) \
+            and not re.search(r"--dry-run(=client|=server)?\b(?!=none)", cmd):
+        decide("ask", f"GitOps repo: `{cmd.strip()[:200]}` looks like it changes a live cluster "
+                      "outside Argo CD. Run it anyway?")
 
 elif tool in {"Write", "Edit", "MultiEdit"}:
     path = ti.get("file_path") or ""
     root = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ""
-    rel = os.path.relpath(path, root) if os.path.isabs(path) and root else path
-    if rel.startswith("bootstrap/clusters/") and not rel.endswith(".example"):
+    full = os.path.realpath(os.path.join(root, os.path.expanduser(path)))
+    secrets_dir = os.path.realpath(os.path.join(root, "bootstrap", "clusters"))
+    # macOS filesystems are case-insensitive: compare lower-cased paths.
+    f_l, d_l = full.lower(), secrets_dir.lower()
+    inside = f_l != d_l and os.path.commonpath([f_l, d_l]) == d_l
+    rel = os.path.relpath(full, root) if root else full
+    if inside and not f_l.endswith(".example"):
         decide("deny", f"Blocked: '{rel}' would be a real cluster secret (token + CA). Only "
                        "*.example templates belong in bootstrap/clusters/. The user fills "
                        "these in and applies them by hand; never write them to disk here.")
