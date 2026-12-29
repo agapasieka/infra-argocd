@@ -3,6 +3,8 @@ kind: Application
 metadata:
   name: cert-manager-workloads
   namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io  # roots-off deletes what this app deployed
   annotations:
     argocd.argoproj.io/sync-wave: "0"
 spec:
@@ -24,5 +26,11 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
     syncOptions:
       - CreateNamespace=true

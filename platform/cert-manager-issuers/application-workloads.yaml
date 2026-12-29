@@ -3,6 +3,8 @@ kind: Application
 metadata:
   name: cert-manager-issuers-workloads
   namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io  # roots-off deletes what this app deployed
   annotations:
     argocd.argoproj.io/sync-wave: "1"  # after cert-manager-workloads (its CRDs and webhook must exist first)
 spec:
@@ -18,5 +20,11 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
     syncOptions:
       - SkipDryRunOnMissingResource=true  # the ClusterIssuer CRD may not exist yet on first sync
