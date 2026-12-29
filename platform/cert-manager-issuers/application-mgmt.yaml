@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager-issuers-mgmt
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"  # after cert-manager-mgmt (its CRDs and webhook must exist first)
+spec:
+  project: argocd-project
+  source:
+    repoURL: https://github.com/agapasieka/infra-argocd.git
+    targetRevision: HEAD
+    path: base/cert-manager-issuers
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - SkipDryRunOnMissingResource=true  # the ClusterIssuer CRD may not exist yet on first sync
