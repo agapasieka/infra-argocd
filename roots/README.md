@@ -19,5 +19,7 @@ Task 4B will add `platform-root.yaml` here.
 ## Migrating a live lab
 
 Before this move, `apps-root` was part of `argocd/`. Once this change is merged, the self-app prunes it
-(`apps/` is empty today, so nothing is lost). Order: **merge infra-argocd, then run `make roots`** to
-re-apply it from this folder.
+(`apps/` is empty today, so nothing is lost). Order: **merge infra-argocd → wait until
+`kubectl --context k3d-mgmt -n argocd get application apps-root` says NotFound → `make roots`**.
+Applying earlier races the prune: the old object keeps the self-app's tracking annotation and can be pruned again.
+`make roots` checks this itself and waits up to 120 s.
