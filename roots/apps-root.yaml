@@ -3,6 +3,8 @@ kind: Application
 metadata:
   name: apps-root
   namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io  # deleting this root also deletes what it deployed
 spec:
   project: argocd-project
   source:

@@ -13,7 +13,9 @@ GitOps repo for Argo CD on the `k3d-mgmt` cluster (clusters come from
 
 ## Layout
 - `argocd/`: the root app. Argo CD manages itself from here (`project.yaml`,
-  `application.yaml`, `apps-root.yaml`, `kustomization.yaml`).
+  `application.yaml`, `kustomization.yaml`).
+- `roots/`: root Applications (`apps-root.yaml`), applied by `make roots` in home-platform-lab, not
+  managed by the self-app. Don't put them in `argocd/`: it would re-create any root left out.
 - `apps/<name>/application.yaml`: one `Application` per app, found automatically by
   `apps-root`. Adding a folder here is how you deploy something new.
 - Platform tools (Falco, Crossplane, Vault, …): shared values go in
