@@ -1,0 +1,32 @@
+# Lean istiod for the lab: gateway only, no mesh (no sidecars, no mTLS, no ambient).
+# Requests only on CPU, memory limits as a safety net.
+pilot:
+  autoscaleEnabled: false  # one replica, no HPA
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 192Mi
+    limits:
+      memory: 512Mi
+
+# Sidecar injection stays off: namespaces are not labelled istio-injection, and
+# enableNamespacesByDefault is false (the chart default, kept here on purpose).
+sidecarInjectorWebhook:
+  enableNamespacesByDefault: false
+
+global:
+  proxy:
+    # The chart's kube-gateway template uses this for the Deployment Istio generates for each
+    # Gateway (no sidecars here, so it only ever sizes gateway pods). Default is 100m/128Mi
+    # requests with a 2 CPU limit; null drops the CPU limit.
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        cpu: null
+        memory: 256Mi
+
+meshConfig:
+  enablePrometheusMerge: false  # no Prometheus yet

@@ -1,0 +1,44 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: istio-base-mgmt
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io  # roots-off deletes what this app deployed
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"  # after the Gateway API CRDs; istiod needs the Istio CRDs from this chart
+spec:
+  project: argocd-project
+  sources:
+    - repoURL: https://blob.istio.io/istio-release/charts
+      chart: base
+      targetRevision: 1.32.2
+      helm:
+        releaseName: istio-base
+    - repoURL: https://github.com/agapasieka/infra-argocd.git
+      targetRevision: HEAD
+      ref: values
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      name: istiod-default-validator
+      jqPathExpressions:
+        - .webhooks[]?.failurePolicy  # istiod flips this to Fail once it is ready
+        - .webhooks[]?.clientConfig.caBundle
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: istio-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true

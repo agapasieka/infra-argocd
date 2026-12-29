@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gateway-mgmt
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io  # roots-off deletes what this app deployed
+  annotations:
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+    argocd.argoproj.io/sync-wave: "3"  # after istiod: its controller turns Gateway lab into a Deployment and Service
+spec:
+  project: argocd-project
+  source:
+    repoURL: https://github.com/agapasieka/infra-argocd.git
+    targetRevision: HEAD
+    path: base/gateway/mgmt
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gateway
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true  # Gateway/HTTPRoute CRDs may not be established on first sync

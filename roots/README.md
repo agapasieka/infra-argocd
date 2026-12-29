@@ -14,10 +14,12 @@ Child Applications under `platform/` carry the same finalizer so the cascade rea
 | Root | Watches | Deploys | Applied by profile |
 |---|---|---|---|
 | `apps-root.yaml` | `apps/` (recursive) | every Application under `apps/<name>/` | `full` |
-| `platform-root.yaml` | `platform/` (recursive) | lab platform components, one Application per cluster (today: cert-manager and the `lab-ca` ClusterIssuer on `mgmt` and `workloads`) | `full` |
+| `platform-root.yaml` | `platform/` (recursive) | lab platform components, one Application per cluster (today: cert-manager and the `lab-ca` ClusterIssuer, the Gateway API CRDs, a lean Istio (gateway only, no mesh) and `Gateway lab`, each on `mgmt` and `workloads`) | `full` |
 
 Profiles: `clusters` (no Argo CD), `gitops` (Argo CD manages only itself, no roots), `full` (gitops + `make roots`).
+Sync waves order the gateway stack: Gateway API CRDs (0) → `istio-base` (1) → `istiod` (2) → `gateway` (3); `retry` covers the gaps.
 `platform/` holds only Applications; the plain manifests they deploy (e.g. the ClusterIssuer) live under `base/`, because the root recurses everything in `platform/` and would try to create them in `argocd`.
+`make roots-off` removes the Gateway API CRDs and the Istio CRDs with their Applications (the cascade finalizer); only run it on a lab with no routes you care about.
 After `make roots-off` the cert-manager CRDs stay on purpose (`crds.keep: true`), as do namespace `cert-manager` and Secret `lab-ca` (owned by `make ca`).
 
 The lab CA is **name-constrained** (`make ca`): it may only sign `localhost` and `*.localhost` names, never IP addresses, and cannot create sub-CAs (`pathlen:0`).
@@ -32,3 +34,14 @@ Before this move, `apps-root` was part of `argocd/`. Once this change is merged,
 `kubectl --context k3d-mgmt -n argocd get application apps-root` says NotFound → `make roots`**.
 Applying earlier races the prune: the old object keeps the self-app's tracking annotation and can be pruned again.
 `make roots` checks this itself and waits up to 120 s.
+
+## Gateway
+
+`Gateway lab` (namespace `gateway`, class `istio`) runs on both clusters. Istio generates its Deployment and a LoadBalancer
+Service, so k3s ServiceLB binds node port 80 now and 443 once the first HTTPS listener lands in 4C2, plus Istio's status port 15021 (host: mgmt `127.0.0.1:8080`, workloads `127.0.0.1:8081` → 443; the http→https redirect carries the host port per cluster, see `base/gateway/{mgmt,workloads}`).
+Its pod is sized by `global.proxy.resources` in `base/istio/istiod.yaml` (Istio's gateway template reads it; there are no sidecars).
+Argo CD's own LoadBalancer is on **8443 only** (`bootstrap/install`), reachable at `https://localhost:8443` in every profile.
+HTTPS listeners are added per app host, each with its own Certificate from `lab-ca` (browsers refuse `*.localhost`).
+The Gateway API CRDs come straight from the upstream repo (`config/crd/standard` at the pinned tag, plain YAML, server-side apply).
+The Istio charts come from `https://blob.istio.io/istio-release/charts`: Istio retired its Google Cloud artifacts (`istio-release.storage.googleapis.com`, `gcr.io/istio-release`) on 2026-12-16; released images are `docker.io/istio`.
+The gateway Applications use server-side apply and server-side diff, and the HTTPRoute spells out the Gateway API defaults, so API-server defaulting never shows as drift.
