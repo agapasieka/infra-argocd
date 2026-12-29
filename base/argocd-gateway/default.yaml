@@ -1,0 +1,68 @@
+# Values for chart gateway-route (infra-helm-charts): Argo CD behind Gateway lab (mgmt only).
+# TLS terminates at the gateway (argocd.localhost, grpc.argocd.localhost; listeners in clusters/mgmt/gateway),
+# then is re-encrypted to argocd-server (BackendTLSPolicy). Needs ConfigMap argocd/lab-ca (public CA cert,
+# made by `make ca`) and cert-manager.
+namespace: argocd
+gateway:
+  name: lab
+  namespace: gateway
+issuer:
+  kind: ClusterIssuer
+  name: lab-ca
+
+# The gateway's certificate for both hosts (per-host, no wildcard: browsers refuse *.localhost).
+certificate:
+  enabled: true
+  name: argocd-gateway-tls
+  dnsNames:
+    - argocd.localhost
+    - grpc.argocd.localhost
+
+# Browser UI/API. Backend port 8443 is argocd-server's Service port (bootstrap patch), targetPort 8080.
+httpRoute:
+  enabled: true
+  name: argocd
+  sectionName: argocd
+  hostname: argocd.localhost
+  backend:
+    name: argocd-server
+    port: 8443
+
+# Argo CD CLI (gRPC, no --grpc-web), on its own host. The backend is a second Service for the same pods with
+# appProtocol http2: Istio gateways speak HTTP/1.1 upstream unless the port says http2, but Argo CD's TLS only
+# offers http/1.1 via ALPN and its cmux only accepts HTTP/2 for application/grpc, so the UI keeps argocd-server.
+# Argo CD's documented split-service pattern: https://argo-cd.readthedocs.io/en/stable/operator-manual/ingress/
+grpcRoute:
+  enabled: true
+  name: argocd-grpc
+  sectionName: argocd-grpc
+  hostname: grpc.argocd.localhost
+  backend:
+    name: argocd-server-grpc
+    port: 8443
+  service:
+    enabled: true
+    selector:
+      app.kubernetes.io/name: argocd-server  # same selector as Service argocd-server
+    portName: grpc
+    targetPort: 8080
+    appProtocol: http2
+
+# Argo CD's own serving certificate (argocd-server picks up Secret argocd-server-tls by itself) and the
+# BackendTLSPolicy on both Services. The lab CA is name-constrained to localhost and its subdomains, and verifiers
+# check EVERY SAN against that, so in-cluster *.svc names can't be used: argocd-server.localhost is only SNI + SAN.
+backendTLS:
+  enabled: true
+  certificate:
+    enabled: true
+    name: argocd-server-tls
+    dnsNames:
+      - argocd-server.localhost
+      - localhost  # the direct door, https://localhost:8443
+  policy:
+    name: argocd-server
+    hostname: argocd-server.localhost
+    caConfigMap: lab-ca
+    targetServices:
+      - argocd-server
+      - argocd-server-grpc

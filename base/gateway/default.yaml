@@ -1,0 +1,8 @@
+# Values for chart lab-gateway (infra-helm-charts), both clusters: Gateway lab in namespace gateway, class istio,
+# shared http listener + http-to-https redirect. Per-cluster: redirect port and HTTPS listeners.
+gateway:
+  name: lab
+  namespace: gateway
+  className: istio
+http:
+  redirectRouteName: http-to-https

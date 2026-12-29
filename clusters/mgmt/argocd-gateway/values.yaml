@@ -1,0 +1,2 @@
+# Per-cluster overrides for chart gateway-route (Argo CD) on mgmt. None today: see base/argocd-gateway/default.yaml.
+{}
