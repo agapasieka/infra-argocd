@@ -18,3 +18,4 @@ spec:
     automated:
       prune: true
       selfHeal: true
+      allowEmpty: true  # this root starts empty on purpose: the lab adds apps part by part
