@@ -1,0 +1,36 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager-mgmt
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io  # roots-off deletes what this app deployed
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: argocd-project
+  sources:
+    - repoURL: https://charts.jetstack.io
+      chart: cert-manager
+      targetRevision: v1.22.0
+      helm:
+        valueFiles:
+          - $values/base/cert-manager/default.yaml
+    - repoURL: https://github.com/agapasieka/infra-argocd.git
+      targetRevision: HEAD
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true

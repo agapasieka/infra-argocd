@@ -1,0 +1,28 @@
+# Shared values for the cert-manager chart on every lab cluster.
+# Requests only, no CPU limits (throttling the controller just slows issuance).
+crds:
+  enabled: true
+  keep: true  # a chart uninstall must not delete the CRDs (and with them every Certificate)
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+webhook:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
+cainjector:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
