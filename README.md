@@ -25,11 +25,11 @@ From this point on, ArgoCD watches its own `argocd/` path in this repo — futur
 
 `argocd/apps-root.yaml` is a second `Application` (also picked up automatically, since it lives
 in the already-watched `argocd/` path) that recursively watches `apps/`. Any `Application`
-manifest committed under `apps/<name>/` — e.g. `apps/podinfo/application.yaml` — gets discovered
-and synced automatically from then on. No manual `kubectl apply` needed per app; that step is
+manifest committed under `apps/<name>/` gets discovered and synced automatically from then on
+(parked Applications live in `later/`, which no root watches; see `later/README.md`). No manual `kubectl apply` needed per app; that step is
 only ever required once, for the root `argocd/` bootstrap itself.
 
-Root App (`argocd`) → Platform App (`apps-root`) → Application Apps (`apps/podinfo`, …)
+Root App (`argocd`) → Platform App (`apps-root`) → Application Apps (`apps/<name>/`, …)
 
 # Platform tool values layering
 
@@ -39,10 +39,10 @@ Helm values come from: `base/<tool>/default.yaml` holds values shared across eve
 runs the tool, `clusters/<cluster>/<tool>/values.yaml` holds that cluster's overrides, and the
 `Application` is multi-source — chart from the tool's own upstream Helm repo, values layered
 from both files in this repo via `$values`. One `Application` per cluster the tool runs on
-(e.g. `apps/falco-mgmt/`, and `apps/falco-dev/` too if Falco later runs there), since a single
+(e.g. `later/falco-mgmt/` (parked, see `later/README.md`), and `apps/falco-dev/` too if Falco later runs there), since a single
 `Application` can only target one destination cluster.
 
-This is distinct from `apps/podinfo/`, which uses the same multi-source mechanism but pulls its
+This is distinct from `later/podinfo/` (parked, see `later/README.md`), which uses the same multi-source mechanism but pulls its
 chart from `infra-helm-charts` (something we author) and its values from `home-platform-lab`
 (per-environment, not shared platform defaults) — different repos, same underlying pattern.
 

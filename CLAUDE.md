@@ -19,7 +19,8 @@ GitOps repo for Argo CD on the `kind-mgmt` cluster (clusters come from
   `base/<tool>/default.yaml`, per-cluster overrides go in `clusters/<cluster>/<tool>/values.yaml`,
   and there is **one Application per cluster** (`apps/<tool>-<cluster>/`), multi-source
   with `$values`.
-- `apps/podinfo` uses the same multi-source pattern, but its chart comes from
+- `later/`: parked Applications, not watched by any root. Moving a folder into `apps/` deploys it.
+- `later/podinfo` (parked) uses the same multi-source pattern, but its chart comes from
   `infra-helm-charts` and its values from `home-platform-lab`.
 
 ## Rules
