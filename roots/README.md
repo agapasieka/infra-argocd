@@ -41,7 +41,7 @@ Applying earlier races the prune: the old object keeps the self-app's tracking a
 
 `Gateway lab` (namespace `gateway`, class `istio`) runs on both clusters. Istio generates its Deployment and a LoadBalancer
 Service, so k3s ServiceLB binds node port 80 now and 443 once the first HTTPS listener lands in 4C2, plus Istio's status port 15021 (host: mgmt `127.0.0.1:8080`, workloads `127.0.0.1:8081` → 443; the http→https redirect carries the host port per cluster, `http.redirectPort` in `clusters/{mgmt,workloads}/gateway/values.yaml`, chart `lab-gateway`).
-Its pod is sized by `global.proxy.resources` in `base/istio/istiod.yaml` (Istio's gateway template reads it; there are no sidecars).
+Its pod is sized by `global.proxy.resources` in `base/istio/default.yaml` (Istio's gateway template reads it; there are no sidecars).
 Argo CD's own LoadBalancer is on **8443 only** (`bootstrap/install`), reachable at `https://localhost:8443` in every profile.
 HTTPS listeners are added per app host, each with its own Certificate from `lab-ca` (browsers refuse `*.localhost`).
 The Gateway API CRDs come straight from the upstream repo (`config/crd/standard` at the pinned tag, plain YAML, server-side apply).
