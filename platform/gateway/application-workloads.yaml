@@ -6,13 +6,14 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io  # roots-off deletes what this app deployed
   annotations:
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
     argocd.argoproj.io/sync-wave: "3"  # after istiod: its controller turns Gateway lab into a Deployment and Service
 spec:
   project: argocd-project
   source:
     repoURL: https://github.com/agapasieka/infra-argocd.git
     targetRevision: HEAD
-    path: base/gateway
+    path: base/gateway/workloads
   destination:
     name: k3d-workloads
     namespace: gateway
@@ -28,4 +29,5 @@ spec:
         maxDuration: 3m
     syncOptions:
       - CreateNamespace=true
+      - ServerSideApply=true
       - SkipDryRunOnMissingResource=true  # Gateway/HTTPRoute CRDs may not be established on first sync

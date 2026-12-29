@@ -7,7 +7,7 @@ make argocd
 ```
 It applies the pinned install in [`bootstrap/install`](bootstrap/install/kustomization.yaml)
 (Argo CD **v3.6.7**, with the `argocd-server` Service set to `LoadBalancer` so the UI is at
-`https://localhost:8080`), waits for `argocd-server`, sets up repo access, then bootstraps
+`https://localhost:8443`), waits for `argocd-server`, sets up repo access, then bootstraps
 ArgoCD to manage itself from `argocd/`. To upgrade, change the tag in `bootstrap/install/kustomization.yaml`.
 
 By hand, the same steps are:
@@ -48,7 +48,7 @@ chart from `infra-helm-charts` (something we author) and its values from `home-p
 (per-environment, not shared platform defaults) — different repos, same underlying pattern.
 
 # Access ArgoCD UI
-1. Open https://localhost:8080 (self-signed certificate warning is expected).
+1. Open https://localhost:8443 (self-signed certificate warning is expected).
 2. Retrieve the initial password from the secret in the argocd namespace
 ```bash
 kubectl --context k3d-mgmt -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo

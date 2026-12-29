@@ -1,0 +1,13 @@
+# mgmt: redirect Location points at the host HTTPS port (8080), not 443.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../common
+patches:
+  - target:
+      kind: HTTPRoute
+      name: http-to-https
+    patch: |-
+      - op: add
+        path: /spec/rules/0/filters/0/requestRedirect/port
+        value: 8080

@@ -10,7 +10,7 @@ metadata:
 spec:
   project: argocd-project
   sources:
-    - repoURL: https://istio-release.storage.googleapis.com/charts
+    - repoURL: https://blob.istio.io/istio-release/charts
       chart: istiod
       targetRevision: 1.32.2
       helm:
@@ -23,14 +23,15 @@ spec:
   ignoreDifferences:
     - group: admissionregistration.k8s.io
       kind: MutatingWebhookConfiguration
+      name: istio-sidecar-injector
       jqPathExpressions:
-        - .webhooks[].clientConfig.caBundle  # istiod injects its own CA bundle
+        - .webhooks[]?.clientConfig.caBundle  # istiod injects its own CA bundle
     - group: admissionregistration.k8s.io
       kind: ValidatingWebhookConfiguration
-      name: istiod-default-validator
+      name: istio-validator-istio-system  # rendered by this chart; istiod flips failurePolicy Ignore -> Fail
       jqPathExpressions:
-        - .webhooks[].clientConfig.caBundle
-        - .webhooks[].failurePolicy
+        - .webhooks[]?.clientConfig.caBundle
+        - .webhooks[]?.failurePolicy
   destination:
     server: https://kubernetes.default.svc
     namespace: istio-system
@@ -47,3 +48,4 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
+      - RespectIgnoreDifferences=true

@@ -10,7 +10,7 @@ metadata:
 spec:
   project: argocd-project
   sources:
-    - repoURL: https://istio-release.storage.googleapis.com/charts
+    - repoURL: https://blob.istio.io/istio-release/charts
       chart: base
       targetRevision: 1.32.2
       helm:
@@ -23,7 +23,8 @@ spec:
       kind: ValidatingWebhookConfiguration
       name: istiod-default-validator
       jqPathExpressions:
-        - .webhooks[].failurePolicy  # istiod flips this to Fail once it is ready
+        - .webhooks[]?.failurePolicy  # istiod flips this to Fail once it is ready
+        - .webhooks[]?.clientConfig.caBundle
   destination:
     server: https://kubernetes.default.svc
     namespace: istio-system
@@ -40,3 +41,4 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
+      - RespectIgnoreDifferences=true
