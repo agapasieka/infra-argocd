@@ -31,7 +31,13 @@ patches:
                 name: argocd-gateway-tls
           allowedRoutes:
             namespaces:
-              from: All
+              from: Selector
+              selector:
+                matchLabels:
+                  kubernetes.io/metadata.name: argocd
+            kinds:
+              - group: gateway.networking.k8s.io
+                kind: HTTPRoute
       - op: add
         path: /spec/listeners/-
         value:
@@ -47,4 +53,10 @@ patches:
                 name: argocd-gateway-tls
           allowedRoutes:
             namespaces:
-              from: All
+              from: Selector
+              selector:
+                matchLabels:
+                  kubernetes.io/metadata.name: argocd
+            kinds:
+              - group: gateway.networking.k8s.io
+                kind: GRPCRoute

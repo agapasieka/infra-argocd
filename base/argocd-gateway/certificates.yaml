@@ -7,15 +7,19 @@ metadata:
   namespace: argocd
 spec:
   secretName: argocd-server-tls
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
   issuerRef:
     group: cert-manager.io
     kind: ClusterIssuer
     name: lab-ca
   dnsNames:
-    - argocd-server
-    - argocd-server.argocd.svc
-    - argocd-server.argocd.svc.cluster.local  # the name BackendTLSPolicy validates
-    - localhost                               # the direct door, https://localhost:8443
+    # The lab CA is name-constrained to localhost and its subdomains, and verifiers check EVERY SAN against that,
+    # so in-cluster *.svc names can't be used. argocd-server.localhost is the name BackendTLSPolicy validates.
+    - argocd-server.localhost
+    - localhost  # the direct door, https://localhost:8443
 ---
 # The gateway's certificate for both hosts (per-host, no wildcard: browsers refuse *.localhost).
 apiVersion: cert-manager.io/v1
@@ -25,6 +29,10 @@ metadata:
   namespace: gateway
 spec:
   secretName: argocd-gateway-tls
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
   issuerRef:
     group: cert-manager.io
     kind: ClusterIssuer

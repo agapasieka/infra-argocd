@@ -53,3 +53,6 @@ The gateway Applications use server-side apply and server-side diff, and the HTT
 Argo CD serves its own certificate (`argocd-server-tls`, from `lab-ca`), so the direct door `https://localhost:8443` stays HTTPS and works in every profile (in `gitops` with Argo's self-signed one).
 The gRPC route has its own host because the Gateway API lets an implementation reject an HTTPRoute and a GRPCRoute sharing a hostname on one listener.
 The argocd-server Service port carries `appProtocol: http2` (bootstrap patch) because Istio gateways otherwise speak HTTP/1.1 upstream, which breaks gRPC.
+The backend name is `argocd-server.localhost`, not `argocd-server.argocd.svc...`: the lab CA is name-constrained to `localhost` and its subdomains, and verifiers check every SAN of a leaf against that, so in-cluster `*.svc` names can't be issued. The name is only SNI plus SAN match for the gateway's upstream TLS; nothing resolves it.
+The `argocd` and `argocd-grpc` listeners accept only their route kind, and only from namespace `argocd`.
+Existing labs: after pulling, run `make argocd` once so the live Service gets `appProtocol: http2` (the self-app manages `argocd/`, not `bootstrap/install`).
