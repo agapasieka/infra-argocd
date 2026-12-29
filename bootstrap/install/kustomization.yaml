@@ -24,6 +24,3 @@ patches:
             port: 8443
             protocol: TCP
             targetPort: 8080
-            # Istio gateways speak HTTP/1.1 upstream unless told otherwise; gRPC (Argo CD CLI via the gateway) needs
-            # HTTP/2. TLS to Argo CD comes from BackendTLSPolicy (base/argocd-gateway), not from the port name.
-            appProtocol: http2

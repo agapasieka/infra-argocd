@@ -1,0 +1,22 @@
+# Second Service for the same argocd-server pods, only for gRPC (GRPCRoute). Why two: Istio gateways speak
+# HTTP/1.1 upstream unless the Service port says http2 (appProtocol; grpc is treated the same), but Argo CD's
+# TLS only offers http/1.1 via ALPN and its cmux only accepts HTTP/2 for application/grpc, so h2 for the UI
+# gets dropped (503). The UI keeps argocd-server (HTTP/1.1); gRPC uses this one (h2).
+# This is Argo CD's documented split-service pattern (second "argogrpc" Service for gRPC):
+# https://argo-cd.readthedocs.io/en/stable/operator-manual/ingress/ (AWS ALB section)
+# Istio protocol selection: https://istio.io/latest/docs/ops/configuration/traffic-management/protocol-selection/
+apiVersion: v1
+kind: Service
+metadata:
+  name: argocd-server-grpc
+  namespace: argocd
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: argocd-server  # same selector as Service argocd-server
+  ports:
+    - name: grpc
+      port: 8443
+      protocol: TCP
+      targetPort: 8080
+      appProtocol: http2

@@ -11,6 +11,9 @@ spec:
     - group: ""
       kind: Service
       name: argocd-server
+    - group: ""
+      kind: Service
+      name: argocd-server-grpc
   validation:
     hostname: argocd-server.localhost
     caCertificateRefs:
