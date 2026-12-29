@@ -1,0 +1,10 @@
+# Argo CD behind the lab gateway (mgmt only): TLS terminates at Gateway lab (argocd.localhost and
+# grpc.argocd.localhost), then is re-encrypted to argocd-server (BackendTLSPolicy). The HTTPS listeners live in
+# base/gateway/mgmt. Needs ConfigMap argocd/lab-ca (public CA cert, made by `make ca`) and cert-manager.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - certificates.yaml
+  - httproute.yaml
+  - grpcroute.yaml
+  - backend-tls-policy.yaml

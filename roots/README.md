@@ -14,10 +14,10 @@ Child Applications under `platform/` carry the same finalizer so the cascade rea
 | Root | Watches | Deploys | Applied by profile |
 |---|---|---|---|
 | `apps-root.yaml` | `apps/` (recursive) | every Application under `apps/<name>/` | `full` |
-| `platform-root.yaml` | `platform/` (recursive) | lab platform components, one Application per cluster (today: cert-manager and the `lab-ca` ClusterIssuer, the Gateway API CRDs, a lean Istio (gateway only, no mesh) and `Gateway lab`, each on `mgmt` and `workloads`) | `full` |
+| `platform-root.yaml` | `platform/` (recursive) | lab platform components, one Application per cluster (today: cert-manager and the `lab-ca` ClusterIssuer, the Gateway API CRDs, a lean Istio (gateway only, no mesh) and `Gateway lab`, each on `mgmt` and `workloads`; on `mgmt` also Argo CD behind the gateway) | `full` |
 
 Profiles: `clusters` (no Argo CD), `gitops` (Argo CD manages only itself, no roots), `full` (gitops + `make roots`).
-Sync waves order the gateway stack: Gateway API CRDs (0) → `istio-base` (1) → `istiod` (2) → `gateway` (3); `retry` covers the gaps.
+Sync waves order the gateway stack: Gateway API CRDs (0) → `istio-base` (1) → `istiod` (2) → `gateway` (3) → `argocd-gateway` (4, mgmt only); `retry` covers the gaps.
 `platform/` holds only Applications; the plain manifests they deploy (e.g. the ClusterIssuer) live under `base/`, because the root recurses everything in `platform/` and would try to create them in `argocd`.
 `make roots-off` removes the Gateway API CRDs and the Istio CRDs with their Applications (the cascade finalizer); only run it on a lab with no routes you care about.
 After `make roots-off` the cert-manager CRDs stay on purpose (`crds.keep: true`), as do namespace `cert-manager` and Secret `lab-ca` (owned by `make ca`).
@@ -45,3 +45,11 @@ HTTPS listeners are added per app host, each with its own Certificate from `lab-
 The Gateway API CRDs come straight from the upstream repo (`config/crd/standard` at the pinned tag, plain YAML, server-side apply).
 The Istio charts come from `https://blob.istio.io/istio-release/charts`: Istio retired its Google Cloud artifacts (`istio-release.storage.googleapis.com`, `gcr.io/istio-release`) on 2026-12-16; released images are `docker.io/istio`.
 The gateway Applications use server-side apply and server-side diff, and the HTTPRoute spells out the Gateway API defaults, so API-server defaulting never shows as drift.
+
+## Argo CD behind the gateway (mgmt)
+
+`https://argocd.localhost:8080` (UI, `HTTPRoute argocd`) and `grpc.argocd.localhost:8080` (CLI, `GRPCRoute argocd-grpc`, no `--grpc-web`) terminate TLS at `Gateway lab`
+(`argocd-gateway-tls`) and re-encrypt to argocd-server (`BackendTLSPolicy`, validated against the lab CA in ConfigMap `argocd/lab-ca`, which `make ca` writes; the CA certificate is public, the key never goes in a ConfigMap).
+Argo CD serves its own certificate (`argocd-server-tls`, from `lab-ca`), so the direct door `https://localhost:8443` stays HTTPS and works in every profile (in `gitops` with Argo's self-signed one).
+The gRPC route has its own host because the Gateway API lets an implementation reject an HTTPRoute and a GRPCRoute sharing a hostname on one listener.
+The argocd-server Service port carries `appProtocol: http2` (bootstrap patch) because Istio gateways otherwise speak HTTP/1.1 upstream, which breaks gRPC.

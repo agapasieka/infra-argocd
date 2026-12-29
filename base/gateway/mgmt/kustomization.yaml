@@ -1,4 +1,5 @@
-# mgmt: redirect Location points at the host HTTPS port (8080), not 443.
+# mgmt: redirect Location points at the host HTTPS port (8080), not 443; HTTPS listeners for Argo CD
+# (argocd.localhost for the UI, grpc.argocd.localhost for the CLI). Their certificate and routes are in base/argocd-gateway.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -11,3 +12,39 @@ patches:
       - op: add
         path: /spec/rules/0/filters/0/requestRedirect/port
         value: 8080
+  - target:
+      kind: Gateway
+      name: lab
+    patch: |-
+      - op: add
+        path: /spec/listeners/-
+        value:
+          name: argocd
+          protocol: HTTPS
+          port: 443
+          hostname: argocd.localhost
+          tls:
+            mode: Terminate
+            certificateRefs:
+              - group: ""
+                kind: Secret
+                name: argocd-gateway-tls
+          allowedRoutes:
+            namespaces:
+              from: All
+      - op: add
+        path: /spec/listeners/-
+        value:
+          name: argocd-grpc
+          protocol: HTTPS
+          port: 443
+          hostname: grpc.argocd.localhost
+          tls:
+            mode: Terminate
+            certificateRefs:
+              - group: ""
+                kind: Secret
+                name: argocd-gateway-tls
+          allowedRoutes:
+            namespaces:
+              from: All
