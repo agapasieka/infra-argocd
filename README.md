@@ -31,8 +31,8 @@ kubectl apply -k argocd/
 
 `argocd/apps-root.yaml` is a second `Application` (also picked up automatically, since it lives
 in the already-watched `argocd/` path) that recursively watches `apps/`. Any `Application`
-manifest committed under `apps/<name>/` — e.g. `apps/podinfo/application.yaml` — gets discovered
-and synced automatically from then on. No manual `kubectl apply` needed per app; that step is
+manifest committed under `apps/<name>/` gets discovered and synced automatically from then on
+(parked Applications live in `later/`, which no root watches; see `later/README.md`). No manual `kubectl apply` needed per app; that step is
 only ever required once, for the root `argocd/` bootstrap itself.
 
 Root App (`argocd`) → Platform App (`apps-root`) → Application Apps (`apps/podinfo`, …)
