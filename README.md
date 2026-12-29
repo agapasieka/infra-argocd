@@ -1,6 +1,6 @@
 # Installing ArgoCD
 This installs into the `mgmt` cluster from [home-platform-lab](https://github.com/agapasieka/home-platform-lab),
-which manages `dev` and `staging` via GitOps. The normal way is one command from that repo
+which manages the `dev` and `staging` namespaces on the `workloads` cluster via GitOps. The normal way is one command from that repo
 (after `make create`):
 ```bash
 make argocd
@@ -54,61 +54,34 @@ kubectl --context k3d-mgmt -n argocd get secret argocd-initial-admin-secret -o j
 ```
 3. The default login username is ```admin``` with the password we retrieve above
 
-# Registering Target Clusters (dev, staging)
+# Registering the workloads cluster
 
-By default ArgoCD only manages the cluster it runs in. To deploy into `dev` and `staging`
-(both separate kind clusters), each needs to be registered as a target cluster — a labeled
-`Secret` in the `argocd` namespace containing that cluster's API server address, a bearer
-token, and its CA certificate.
-
-**Network note**: all three kind clusters (`mgmt`, `dev`, `staging`) sit on the same Docker
-`kind` network. Your local kubeconfig points each cluster's API server at
-`https://127.0.0.1:<random-port>` (the host-mapped port) — that's meaningless from inside a
-pod. Use each control-plane container's internal Docker IP instead
-(`docker network inspect kind` to find them).
-
-**No secrets committed to git**: the cluster Secret contains a real bearer token and CA data,
-so it's never committed as-is. `bootstrap/clusters/*.yaml.example` holds the non-sensitive
-shape (structure, `server`, label) for reference — the real Secret is generated and applied
-directly with `kubectl` from your terminal, straight to the `mgmt` cluster.
-
-1. In the target cluster, create a ServiceAccount ArgoCD will use and grab a long-lived token:
+By default Argo CD only manages the cluster it runs in. To deploy into `workloads` (the second
+k3d cluster, which holds the `dev` and `staging` namespaces) it must be registered as a target
+cluster: a labeled `Secret` in the `argocd` namespace holding that cluster's API server address,
+a bearer token and its CA certificate. From home-platform-lab:
 ```bash
-kubectl config use-context kind-dev
-kubectl create serviceaccount argocd-manager -n kube-system
-kubectl create clusterrolebinding argocd-manager-role --clusterrole=cluster-admin --serviceaccount=kube-system:argocd-manager
-TOKEN=$(kubectl create token argocd-manager -n kube-system --duration=87600h)
-CA_DATA=$(kubectl config view --raw --minify --flatten -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')
+make register     # or `make up` for create + argocd + register in one go
 ```
-2. Switch back to `mgmt` and apply the cluster Secret (see `bootstrap/clusters/dev-cluster-secret.yaml.example`
-   for the full shape):
-```bash
-kubectl config use-context kind-mgmt
-kubectl apply -f -  <<EOF
-apiVersion: v1
-kind: Secret
-metadata:
-  name: kind-dev-cluster
-  namespace: argocd
-  labels:
-    argocd.argoproj.io/secret-type: cluster
-type: Opaque
-stringData:
-  name: kind-dev
-  server: https://<dev-control-plane-ip>:6443
-  config: |
-    {
-      "bearerToken": "$TOKEN",
-      "tlsClientConfig": {
-        "insecure": false,
-        "caData": "$CA_DATA"
-      }
-    }
-EOF
-```
-3. Repeat for `staging`.
-4. Verify: `kubectl get secret -n argocd -l argocd.argoproj.io/secret-type=cluster`
+It is idempotent, and `make start` re-applies the Secret after a restart.
+
+What it does (so you can do it by hand):
+- In `k3d-workloads`: creates ServiceAccount `argocd-manager` (namespace `kube-system`), a
+  ClusterRoleBinding to `cluster-admin`, and a long-lived token Secret
+  (`type: kubernetes.io/service-account-token`).
+- In `k3d-mgmt`: applies Secret `k3d-workloads-cluster` in `argocd` (shape in
+  `bootstrap/clusters/workloads-cluster-secret.yaml.example`).
+
+**Network note**: both clusters sit on the shared Docker network `platform-lab`. Your local
+kubeconfig points the API server at `https://127.0.0.1:<port>`, which is meaningless from inside
+a pod. The Secret uses the container's DNS name, `https://k3d-workloads-server-0:6443`, which
+stays valid across stop/start (container IPs don't). TLS is verified: the API certificate's SANs
+include that name, and the CA comes from the workloads kubeconfig.
+
+**No secrets committed to git**: the cluster Secret contains a real bearer token and CA data, so
+it's never committed. Only the `*.yaml.example` template with placeholders lives here.
+
+Verify: `kubectl --context k3d-mgmt -n argocd get secret -l argocd.argoproj.io/secret-type=cluster`
 
 These bearer tokens are bootstrap credentials for the GitOps machinery itself, not application
-secrets — they're a candidate to migrate into Vault once Phase 7 exists, same as the repo
-credential above, but there's no chicken-and-egg problem forcing that now.
+secrets: a candidate to migrate into Vault once Phase 7 exists, same as the repo credential above.

@@ -10,7 +10,7 @@ in a PR.
 
 - **`falco-mgmt`**: comes back in the security part (with Kyverno and Trivy Operator), after
   observability. Its values stay in `base/falco/` and `clusters/mgmt/falco/`. Its
-  `destination.name` still says `kind-mgmt`; it must become `k3d-mgmt` when it returns.
+  `destination.name` still says `kind-mgmt` (kind-era, on purpose); it must become `k3d-mgmt` when it returns.
 - **`podinfo`**: comes back as a parked, on-demand study app (`make enable`, plan Task 9).
-  Its `destination.name` says `kind-dev`; it must become `k3d-dev`. Its values path will move
+  Its `destination.name` says `kind-dev` (kind-era, on purpose); it must become `k3d-workloads` with `destination.namespace: dev` (there is no `k3d-dev` cluster). Its values path will move
   to `home-platform-lab` `apps/podinfo/values-dev.yaml`.

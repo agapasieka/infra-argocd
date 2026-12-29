@@ -1,7 +1,8 @@
 # infra-argocd
 
-GitOps repo for Argo CD on the `kind-mgmt` cluster (clusters come from
-`home-platform-lab`). Argo CD deploys `dev` and `staging` from here.
+GitOps repo for Argo CD on the `k3d-mgmt` cluster (clusters come from
+`home-platform-lab`). Argo CD deploys to the `k3d-workloads` cluster (namespaces `dev` and
+`staging`) from here; `make register` in that repo registers it.
 
 ## Merging to master = deploying
 - Argo CD auto-syncs from `master`. A merged PR changes the live clusters, so
