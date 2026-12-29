@@ -1,0 +1,3 @@
+# workloads: the redirect Location points at the host HTTPS port (8081), not 443. No HTTPS listeners yet.
+http:
+  redirectPort: 8081

@@ -1,0 +1,16 @@
+# mgmt: the redirect Location points at the host HTTPS port (8080), not 443.
+# HTTPS listeners for Argo CD: argocd.localhost (UI, HTTPRoute) and grpc.argocd.localhost (CLI, GRPCRoute),
+# each only from namespace argocd. Their certificate and routes: base/argocd-gateway/default.yaml.
+http:
+  redirectPort: 8080
+listeners:
+  - name: argocd
+    hostname: argocd.localhost
+    certificateName: argocd-gateway-tls
+    allowedNamespace: argocd
+    kind: HTTPRoute
+  - name: argocd-grpc
+    hostname: grpc.argocd.localhost
+    certificateName: argocd-gateway-tls
+    allowedNamespace: argocd
+    kind: GRPCRoute

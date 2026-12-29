@@ -10,10 +10,17 @@ metadata:
     argocd.argoproj.io/sync-wave: "4"  # after gateway-mgmt (3): the lab Gateway and its HTTPS listeners must exist
 spec:
   project: argocd-project
-  source:
-    repoURL: https://github.com/agapasieka/infra-argocd.git
-    targetRevision: HEAD
-    path: base/argocd-gateway
+  sources:
+    - repoURL: https://github.com/agapasieka/infra-helm-charts.git
+      targetRevision: master  # pin to a chart tag in Task 9
+      path: gateway-route
+      helm:
+        valueFiles:
+          - $values/base/argocd-gateway/default.yaml
+          - $values/clusters/mgmt/argocd-gateway/values.yaml
+    - repoURL: https://github.com/agapasieka/infra-argocd.git
+      targetRevision: master
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd

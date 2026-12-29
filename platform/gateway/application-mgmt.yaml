@@ -10,10 +10,17 @@ metadata:
     argocd.argoproj.io/sync-wave: "3"  # after istiod: its controller turns Gateway lab into a Deployment and Service
 spec:
   project: argocd-project
-  source:
-    repoURL: https://github.com/agapasieka/infra-argocd.git
-    targetRevision: HEAD
-    path: base/gateway/mgmt
+  sources:
+    - repoURL: https://github.com/agapasieka/infra-helm-charts.git
+      targetRevision: master  # pin to a chart tag in Task 9
+      path: lab-gateway
+      helm:
+        valueFiles:
+          - $values/base/gateway/default.yaml
+          - $values/clusters/mgmt/gateway/values.yaml
+    - repoURL: https://github.com/agapasieka/infra-argocd.git
+      targetRevision: master
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: gateway

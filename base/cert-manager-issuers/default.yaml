@@ -1,0 +1,5 @@
+# Values for chart lab-issuers (infra-helm-charts), both clusters.
+# CA issuer backed by Secret lab-ca in cert-manager. The Secret is created locally by `make ca`
+# (home-platform-lab) from a CA generated on the lab machine; the key never lives in Git.
+name: lab-ca
+caSecretName: lab-ca

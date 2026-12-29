@@ -1,0 +1,2 @@
+# Per-cluster overrides for chart lab-issuers on workloads. None today: see base/cert-manager-issuers/default.yaml.
+{}
