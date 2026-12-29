@@ -1,31 +1,25 @@
 # Installing ArgoCD
-This installs into the `mgmt` kind cluster from [home-platform-lab](https://github.com/agapasieka/home-platform-lab),
-which manages `dev` and `staging` via GitOps. Create the clusters there first, then run these steps here.
+This installs into the `mgmt` cluster from [home-platform-lab](https://github.com/agapasieka/home-platform-lab),
+which manages `dev` and `staging` via GitOps. The normal way is one command from that repo
+(after `make create`):
+```bash
+make argocd
+```
+It applies the pinned install in [`bootstrap/install`](bootstrap/install/kustomization.yaml)
+(Argo CD **v3.6.7**, with the `argocd-server` Service set to `LoadBalancer` so the UI is at
+`https://localhost:8080`), waits for `argocd-server`, sets up repo access, then bootstraps
+ArgoCD to manage itself from `argocd/`. To upgrade, change the tag in `bootstrap/install/kustomization.yaml`.
 
-1. Switch context to the mgmt cluster.
+By hand, the same steps are:
 ```bash
-kubectl config use-context kind-mgmt
+kubectl --context k3d-mgmt create namespace argocd
+kubectl --context k3d-mgmt apply --server-side --force-conflicts -k bootstrap/install
+kubectl --context k3d-mgmt -n argocd wait --for=condition=available --timeout=300s deployment/argocd-server
+kubectl --context k3d-mgmt apply -k argocd/
 ```
-2. Create a namespace for argocd
-```bash
-kubectl create namespace argocd
-```
-3. Apply ArgoCD manifest installation file from ArgoCD [github repository](https://github.com/argoproj/argo-cd/releases) 
-```bash
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.1/manifests/install.yaml
-```
-4. Verify the installation by getting all the objects in the ArgoCD namespace.
-```bash
-kubectl get all -n argocd
-```
-5. Wait for the ArgoCD server to be ready, then bootstrap ArgoCD to manage itself by applying the
-   `AppProject` and root `Application` in this repo's `argocd/` folder.
-```bash
-kubectl wait --for=condition=available --timeout=120s deployment/argocd-server -n argocd
-kubectl apply -k argocd/
-```
-   From this point on, ArgoCD watches its own `argocd/` path in this repo — future changes to
-   `application.yaml`/`project.yaml` sync automatically instead of needing another `kubectl apply`.
+(Server-side apply, because the Argo CD CRDs are too big for client-side apply.)
+From this point on, ArgoCD watches its own `argocd/` path in this repo — future changes to
+`application.yaml`/`project.yaml` sync automatically instead of needing another `kubectl apply`.
 
 # App of Apps
 
@@ -53,16 +47,12 @@ chart from `infra-helm-charts` (something we author) and its values from `home-p
 (per-environment, not shared platform defaults) — different repos, same underlying pattern.
 
 # Access ArgoCD UI
-1. Run port forwarding from the argocd-server service
+1. Open https://localhost:8080 (self-signed certificate warning is expected).
+2. Retrieve the initial password from the secret in the argocd namespace
 ```bash
-kubectl port-forward svc/argocd-server -n argocd 8080:443
+kubectl --context k3d-mgmt -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo
 ```
-2. Access UI via browser http://localhost:8080
-3. Retrieve password from secret in argocd namespace
-```bash
-kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo
-```
-4. The default login username is ```admin``` with the password we retrieve above
+3. The default login username is ```admin``` with the password we retrieve above
 
 # Registering Target Clusters (dev, staging)
 
