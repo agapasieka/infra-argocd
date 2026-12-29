@@ -23,11 +23,12 @@ From this point on, ArgoCD watches its own `argocd/` path in this repo — futur
 
 # App of Apps
 
-`argocd/apps-root.yaml` is a second `Application` (also picked up automatically, since it lives
-in the already-watched `argocd/` path) that recursively watches `apps/`. Any `Application`
+`roots/apps-root.yaml` is a second `Application` that recursively watches `apps/`. It lives in
+`roots/`, not `argocd/`, so the self-managing app doesn't own it: the lab applies it with `make roots`
+(see `roots/README.md`). Any `Application`
 manifest committed under `apps/<name>/` gets discovered and synced automatically from then on
 (parked Applications live in `later/`, which no root watches; see `later/README.md`). No manual `kubectl apply` needed per app; that step is
-only ever required once, for the root `argocd/` bootstrap itself.
+only ever required for the root `argocd/` bootstrap itself and for `roots/`.
 
 Root App (`argocd`) → Platform App (`apps-root`) → Application Apps (`apps/<name>/`, …)
 

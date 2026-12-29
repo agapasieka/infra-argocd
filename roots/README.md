@@ -1,0 +1,23 @@
+# roots/
+
+Root Applications: the "app of apps" entry points. They live here, **not** in `argocd/`, because the
+self-managing `argocd` app owns `argocd/` and would re-create or prune anything in it. Keeping them
+here lets a lab profile choose which roots exist.
+
+Apply with `make roots` (in home-platform-lab; plain `kubectl apply -f` of every `*.yaml` here).
+Remove with `make roots-off`. Every root carries the `resources-finalizer.argocd.argoproj.io`
+finalizer, so deleting a root also deletes what it deployed. All roots keep `prune`, `selfHeal`
+and `allowEmpty: true`.
+
+| Root | Watches | Deploys | Applied by profile |
+|---|---|---|---|
+| `apps-root.yaml` | `apps/` (recursive) | every Application under `apps/<name>/` | `full` |
+
+Profiles: `clusters` (no Argo CD), `gitops` (Argo CD manages only itself, no roots), `full` (gitops + `make roots`).
+Task 4B will add `platform-root.yaml` here.
+
+## Migrating a live lab
+
+Before this move, `apps-root` was part of `argocd/`. Once this change is merged, the self-app prunes it
+(`apps/` is empty today, so nothing is lost). Order: **merge infra-argocd, then run `make roots`** to
+re-apply it from this folder.
