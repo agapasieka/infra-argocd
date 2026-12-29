@@ -7,7 +7,9 @@ namespace: argocd
 resources:
   - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
 patches:
-  # UI on https://localhost:8080: k3s ServiceLB binds node port 443, k3d maps 127.0.0.1:8080 to it.
+  # Direct UI on https://localhost:8443 (every profile with Argo CD). k3s ServiceLB binds node port 8443
+  # and k3d maps 127.0.0.1:8443 to it. Ports 80/443 are left free for the lab gateway (profile full).
+  # Argo CD keeps serving its own TLS on container port 8080 (no server.insecure).
   - target:
       kind: Service
       name: argocd-server
@@ -15,3 +17,10 @@ patches:
       - op: add
         path: /spec/type
         value: LoadBalancer
+      - op: replace
+        path: /spec/ports
+        value:
+          - name: https
+            port: 8443
+            protocol: TCP
+            targetPort: 8080
