@@ -1,2 +1,2 @@
-# Per-cluster overrides for cert-manager on workloads. None today: see base/cert-manager/default.yaml.
+# Per-cluster overrides for cert-manager on workloads (upstream values under cert-manager:, wrapper chart). None today: see base/cert-manager/default.yaml.
 {}

@@ -1,5 +1,7 @@
 # Component istiod (upstream chart).
 # `argocd:` is read by appsets/platform.yaml (chart, namespace, sync options); the chart ignores it.
+# Known side effect (accepted, 4F): istiod dumps all its values into ConfigMap istio-system/values, so that dump also
+# holds this argocd: block. Harmless: istiod parses it with unknown fields allowed (protomarshal.ApplyJSON fallback).
 argocd:
   chart:
     repoURL: https://blob.istio.io/istio-release/charts

@@ -29,8 +29,9 @@ GitOps repo for Argo CD on the `k3d-mgmt` cluster (clusters come from
   are charts there too, never raw YAML here.
 - Each app host needs a listener in `clusters/workloads/gateway/values.yaml` with `certificate: true` (the Gateway's
   chart makes the Certificate); the app only renders its HTTPRoute (chart `microservice` `httpRoute`).
-- `appsets/apps/*.yaml`: the app repo may only choose its chart and values. Keep project (`apps`), namespace labels
-  (PSA `restricted`) and sync options in the ApplicationSet, never read from the app repo. AppProject `apps`
+- `appsets/apps/*.yaml`: the app repo may only choose the chart version (`argocd.chart.targetRevision`) and values.
+  Keep the chart source, project (`apps`), namespace labels (PSA `restricted`) and sync options in the
+  ApplicationSet, never read from the app repo (its templatePatch fails on any other `argocd:` key). AppProject `apps`
   (`argocd/project-apps.yaml`) stays narrow: destinations `k3d-workloads` `dev`/`staging`, the chart's kinds only.
 - `later/`: parked components/apps in the same shape (`default.yaml` + `<cluster>-values.yaml`), read by nothing.
   Moving the files into `base/` + `clusters/` deploys them.

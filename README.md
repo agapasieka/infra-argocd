@@ -42,7 +42,7 @@ changing.
 | Component | Chart | Clusters | Sync wave |
 |---|---|---|---|
 | `gateway-api` | Gateway API CRDs v1.7.1 (directory `config/crd/standard`, `source: directory`) | mgmt, workloads | 0 |
-| `cert-manager` | jetstack `cert-manager` v1.22.0 | mgmt, workloads | 0 |
+| `cert-manager` | `cert-manager` (ours: wrapper around jetstack v1.22.0, values under `cert-manager:`) | mgmt, workloads | 0 |
 | `reloader` | stakater `reloader` 2.2.21 | workloads | 0 |
 | `cert-manager-issuers` | `lab-issuers` (ours) | mgmt, workloads | 1 |
 | `istio-base` | Istio `base` 1.32.2 | mgmt, workloads | 1 |
@@ -67,7 +67,9 @@ An app keeps its deploy config in its own repo with the same shape, under `deplo
 `deploy/clusters/<cluster>/<env>/values.yaml`. One ApplicationSet per app in `appsets/apps/<app>.yaml` generates
 `<app>-<env>`: destination `k3d-<cluster>`, namespace `<env>` (Argo creates it, `CreateNamespace=true`, with the
 three Pod Security `restricted` labels in `managedNamespaceMetadata`), AppProject `apps`. The app repo only chooses
-its chart (`argocd.chart`) and its values: project, namespace labels and sync options are fixed in the ApplicationSet.
+the chart version (`argocd.chart.targetRevision`) and its values: the chart source (infra-helm-charts `microservice`),
+project, namespace labels and sync options are fixed in the ApplicationSet, and any other `argocd:` key in the app
+repo fails the render.
 The app's repo is tracked at `HEAD`: **merging to its master deploys**, and a promotion is a PR there.
 
 [`appsets/apps/solar-system.yaml`](appsets/apps/solar-system.yaml): `solar-system-dev` and `solar-system-staging` on
@@ -99,9 +101,12 @@ what they deployed. `make roots-off` deletes with `--cascade=foreground` so it w
 no routes you care about. After it the cert-manager CRDs stay on purpose (`crds.keep: true`), as do namespace
 `cert-manager` and Secret `lab-ca` (owned by `make ca`).
 
-Sync waves: the `argocd.argoproj.io/sync-wave` annotations are kept on the generated Applications, but nothing
-orders them (no parent app syncs them; ApplicationSet progressive sync is off), so all Applications start together
-and `retry` plus `SkipDryRunOnMissingResource` cover the gaps, as before.
+Sync waves: the `argocd.argoproj.io/sync-wave` annotations are kept on the generated Applications (documentation of
+the intended order, and ready for ApplicationSet progressive sync), but nothing enforces them: no parent app syncs
+them and progressive sync is off. So all Applications start together and **the first sync of a fresh lab relies on
+`retry`** (10 tries, 15 s doubling to 3 min) plus `SkipDryRunOnMissingResource`: expect a few failed attempts
+(issuer before the cert-manager webhook, istiod before the Istio CRDs, the Gateway before istiod) that clear on
+their own.
 
 The lab CA is **name-constrained** (`make ca`): it may only sign `localhost` and `*.localhost` names, never IP
 addresses, and cannot create sub-CAs (`pathlen:0`). `cert-manager` needs the Secret `lab-ca` (created locally by

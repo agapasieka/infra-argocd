@@ -5,9 +5,10 @@
 # the PSA restricted labels below), AppProject apps (which only allows k3d-workloads dev/staging, whatever folder). The solar-system repo is tracked at HEAD: merging there
 # deploys. One file per app in appsets/apps/; copy this one for the next app (change the repo and the name prefix).
 #
-# The app repo only chooses its chart (`argocd.chart`: chart.repoURL + chart.path + chart.targetRevision, or
-# chart.name + chart.version for a Helm repo; AppProject apps limits the repos) and its values. Project, destination,
-# namespace labels and sync options are fixed here, so a change in the app repo can't widen them.
+# The app repo only chooses the chart's version (`argocd.chart.targetRevision` in deploy/base/default.yaml) and the
+# values. The chart source (infra-helm-charts, path microservice), project, destination rules, namespace labels and
+# sync options are fixed here; any other key under `argocd:` makes the render fail (templatePatch), so it can't be
+# set by mistake and silently ignored.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -41,6 +42,17 @@ spec:
         - resources-finalizer.argocd.argoproj.io  # roots-off deletes what this app deployed
     spec:
       project: apps  # templatePatch cannot change the project (Argo CD pins it to the template's)
+      sources:
+        - repoURL: https://github.com/agapasieka/infra-helm-charts.git  # fixed: AppProject apps allows only this chart repo
+          path: microservice
+          targetRevision: '{{ .argocd.chart.targetRevision }}'  # required in deploy/base/default.yaml
+          helm:
+            valueFiles:
+              - '$values/{{ .path.path }}/{{ .path.filename }}'
+              - '$values/{{ .target.path.path }}/values.yaml'
+        - repoURL: https://github.com/agapasieka/solar-system.git
+          targetRevision: HEAD
+          ref: values
       destination:
         name: 'k3d-{{ index .target.path.segments 2 }}'
         namespace: '{{ .target.path.basename }}'
@@ -62,23 +74,12 @@ spec:
             duration: 15s
             factor: 2
             maxDuration: 3m
-  # Only the chart source comes from the app repo's argocd: block.
+  # Guard only: fail the render if the app repo sets anything but argocd.chart.targetRevision.
   templatePatch: |
-    {{- $a := .argocd }}
-    spec:
-      sources:
-        - repoURL: {{ $a.chart.repoURL | quote }}
-          {{- if hasKey $a.chart "name" }}
-          chart: {{ $a.chart.name | quote }}
-          targetRevision: {{ $a.chart.version | toString | quote }}
-          {{- else }}
-          path: {{ $a.chart.path | quote }}
-          targetRevision: {{ $a.chart.targetRevision | toString | quote }}
-          {{- end }}
-          helm:
-            valueFiles:
-              - {{ printf "$values/%s/%s" .path.path .path.filename | quote }}
-              - {{ printf "$values/%s/values.yaml" .target.path.path | quote }}
-        - repoURL: https://github.com/agapasieka/solar-system.git
-          targetRevision: HEAD
-          ref: values
+    {{- range $k, $_ := .argocd }}
+    {{- if ne $k "chart" }}{{ fail (printf "deploy/base/default.yaml: argocd.%s is not allowed (only argocd.chart.targetRevision)" $k) }}{{ end }}
+    {{- end }}
+    {{- range $k, $_ := .argocd.chart }}
+    {{- if ne $k "targetRevision" }}{{ fail (printf "deploy/base/default.yaml: argocd.chart.%s is not allowed (the chart source is fixed in the ApplicationSet)" $k) }}{{ end }}
+    {{- end }}
+    metadata: {}
