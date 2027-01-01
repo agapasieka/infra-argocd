@@ -4,6 +4,9 @@ reloader:
   # annotations, not the default env-vars: env-vars edits the container list, which Argo CD's selfHeal would undo.
   # annotations only sets reloader.stakater.com/last-reloaded-from on the pod template, a field Argo doesn't own.
   reloadStrategy: annotations
+  # Least privilege: no cluster-wide read on Secrets (the chart drops them from its ClusterRole). The apps only use
+  # ConfigMaps today; flip this when an app needs a Secret change to roll its pods (e.g. the Vault phase).
+  ignoreSecrets: true
   readOnlyRootFileSystem: true  # the chart mounts an emptyDir at /tmp/ for it
   deployment:
     # PSA restricted-compliant (the reloader namespace stays unlabelled; see README)
