@@ -149,7 +149,7 @@ if tool == "Bash":
         if any(t.startswith("--dry-run") and not t.endswith("=none") for t in toks):
             continue
         decide("ask", f"GitOps repo: `{' '.join(toks)[:200]}` changes a live cluster outside "
-                      "Argo CD (drift). Prefer committing the change under argocd/ or apps/. "
+                      "Argo CD (drift). Prefer committing the change under argocd/, base/ + clusters/ or appsets/. "
                       "Run it anyway?")
 
 elif tool in {"Write", "Edit", "MultiEdit"}:

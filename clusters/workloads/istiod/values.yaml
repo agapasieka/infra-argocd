@@ -1,0 +1,2 @@
+# Per-cluster overrides for istiod on workloads. None today: see base/istiod/default.yaml.
+{}

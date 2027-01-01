@@ -12,36 +12,39 @@ GitOps repo for Argo CD on the `k3d-mgmt` cluster (clusters come from
   A hook asks before any mutating `kubectl` command.
 
 ## Layout
-- `argocd/`: the root app. Argo CD manages itself from here (`project.yaml`,
-  `application.yaml`, `kustomization.yaml`).
-- `roots/`: root Applications (`apps-root.yaml`), applied by `make roots` in home-platform-lab, not
-  managed by the self-app. Don't put them in `argocd/`: it would re-create any root left out.
-- `apps/<name>/application.yaml`: one `Application` per app, found automatically by
-  `apps-root`. Adding a folder here is how you deploy something new.
-- Platform tools (Falco, Crossplane, Vault, …): shared values go in
-  `base/<tool>/default.yaml`, per-cluster overrides go in `clusters/<cluster>/<tool>/values.yaml`,
-  and there is **one Application per cluster** (`apps/<tool>-<cluster>/`), multi-source
-  with `$values`.
-- Our own manifests (ClusterIssuer, Gateway, routes) are charts in `infra-helm-charts`, never raw YAML here.
-  `platform/<comp>/application-<cluster>.yaml` is multi-source: chart from infra-helm-charts + `$values` from
-  `base/<comp>/default.yaml` and `clusters/<cluster>/<comp>/values.yaml` (both files must exist).
-- `later/`: parked Applications, not watched by any root. Moving a folder into `apps/` deploys it.
-- `apps/solar-system/application-<env>.yaml` (one per env, `dev`/`staging` on `k3d-workloads`): chart
-  `microservice` + chart `gateway-route` from infra-helm-charts, values from home-platform-lab `apps/solar-system/`.
-  Namespaces come from Argo (`CreateNamespace=true`) with the PSA `restricted` labels in `managedNamespaceMetadata`.
-  Each host needs a listener in `clusters/workloads/gateway/values.yaml`.
-- `later/podinfo` (parked) uses the same multi-source pattern, but its chart comes from
-  `infra-helm-charts` and its values from `home-platform-lab`.
+- `argocd/`: the root app. Argo CD manages itself from here (`application.yaml`, `project.yaml`,
+  `project-apps.yaml` = AppProject `apps`, `kustomization.yaml`).
+- Every component, ours or upstream, lives in exactly two places: `base/<comp>/default.yaml` (the `argocd:` block
+  with chart reference + namespace + sync options, then the default values, one file) and
+  `clusters/<cluster>/<comp>/values.yaml` (that cluster's overrides, one file; the folder existing = install there).
+  Nothing else: no Application files, no Kustomize for charts, no third folder.
+- `appsets/platform.yaml` generates `<comp>-<cluster>` from those two (matrix generator). `appsets/apps/<app>.yaml`:
+  one ApplicationSet per app, reading the app's own repo `deploy/base/default.yaml` +
+  `deploy/clusters/<cluster>/<env>/values.yaml` (project `apps`, namespace `<env>`). `appsets/kustomization.yaml` is
+  applied by `make roots` in home-platform-lab, not by the self-app: don't put appsets in `argocd/`.
+- Application names are part of the contract (`<comp>-<cluster>`, `<app>-<env>`): renaming a `base/` or
+  `clusters/` folder deletes the old Application and everything it deployed, then creates a new one.
+- A third-party chart that needs changing (or has a strict values schema that rejects the `argocd:` key) is wrapped
+  in infra-helm-charts; `default.yaml` then points at our chart. Our own manifests (ClusterIssuer, Gateway, routes)
+  are charts there too, never raw YAML here.
+- Each app host needs a listener in `clusters/workloads/gateway/values.yaml` whose `certificateName` is
+  `<sectionName>-gateway-tls` (chart `microservice` `httpRoute`).
+- `later/`: parked components/apps in the same shape (`default.yaml` + `<cluster>-values.yaml`), read by nothing.
+  Moving the files into `base/` + `clusters/` deploys them.
 
 ## Rules
 - `bootstrap/clusters/` holds only `*.example` templates. Never create the filled-in
   secret (token/CA data). It is gitignored and a hook blocks writing it.
 - The AppProject in `argocd/project.yaml` is deliberately permissive (wildcard
-  destinations). Don't narrow it without asking, because apps target clusters by name.
+  destinations). Don't narrow it without asking, because apps target clusters by name. The apps get the narrow
+  project `apps` instead.
 - Pin versions: Argo CD install URL tag, chart `targetRevision`s. No `latest`/`HEAD`
   for upstream charts.
 - Keep the README in sync when adding a pattern or bootstrap step.
 
 ## Checking changes
-- A hook checks that edited YAML parses and runs `kustomize build argocd/` after edits there.
-- Manual checks: `kustomize build argocd/` and `kubectl kustomize argocd/` (client-side, safe).
+- A hook checks that edited YAML parses and runs `kustomize build` on `argocd/` or `appsets/` after edits there.
+- Manual checks: `kubectl kustomize argocd/`, `kubectl kustomize appsets/` (client-side, safe),
+  `kubectl --context k3d-mgmt apply --dry-run=server -k appsets/` (schema only, changes nothing).
+- Chart values: `helm template <chart> -f base/<comp>/default.yaml -f clusters/<cluster>/<comp>/values.yaml` (what
+  Argo CD renders). There is no argocd CLI here to render an ApplicationSet: read the template against the folders.

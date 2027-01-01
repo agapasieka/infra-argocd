@@ -1,3 +1,15 @@
+# Component cert-manager-issuers: the lab-ca ClusterIssuer.
+# `argocd:` is read by appsets/platform.yaml (chart, namespace, sync options); the chart ignores it.
+argocd:
+  chart:
+    repoURL: https://github.com/agapasieka/infra-helm-charts.git
+    path: lab-issuers
+    targetRevision: master  # pin to a chart tag in Task 9
+  namespace: cert-manager
+  syncWave: "1"  # after cert-manager (its CRDs and webhook must exist first)
+  extraSyncOptions:
+    - SkipDryRunOnMissingResource=true  # the ClusterIssuer CRD may not exist yet on first sync
+
 # Values for chart lab-issuers (infra-helm-charts), both clusters.
 # CA issuer backed by Secret lab-ca in cert-manager. The Secret is created locally by `make ca`
 # (home-platform-lab) from a CA generated on the lab machine; the key never lives in Git.

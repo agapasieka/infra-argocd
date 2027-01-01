@@ -1,3 +1,14 @@
+# Component cert-manager (upstream chart).
+# `argocd:` is read by appsets/platform.yaml (chart, namespace, sync options).
+argocd:
+  chart:
+    repoURL: https://charts.jetstack.io
+    name: cert-manager
+    version: v1.22.0
+  namespace: cert-manager
+  syncWave: "0"
+  createNamespace: true
+
 # Shared values for the cert-manager chart on every lab cluster.
 # Requests only, no CPU limits (throttling the controller just slows issuance).
 crds:

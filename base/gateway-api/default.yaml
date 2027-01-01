@@ -1,0 +1,11 @@
+# Component gateway-api: the Gateway API CRDs, straight from the upstream repo (standard channel).
+# A plain YAML directory, not a chart: `source: directory`, so there are no values and the cluster values.yaml
+# files only mark where it is installed.
+argocd:
+  source: directory
+  chart:
+    repoURL: https://github.com/kubernetes-sigs/gateway-api.git
+    path: config/crd/standard  # plain YAML directory, no kustomization there
+    targetRevision: v1.7.1
+  syncWave: "0"  # CRDs first: istiod and the Gateway watch these kinds
+  serverSideApply: true  # the CRDs are too large for client-side apply annotations

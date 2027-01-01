@@ -1,0 +1,18 @@
+# Parked (see later/README.md): podinfo, the first test app. To deploy it, move it to an app repo's deploy/ layout
+# (deploy/base/default.yaml + deploy/clusters/workloads/dev/values.yaml) with its own appsets/apps/<app>.yaml, or
+# restore it as a study app in plan Task 9 (make enable). Chart microservice; renders exactly as before 4F.
+argocd:
+  chart:
+    repoURL: https://github.com/agapasieka/infra-helm-charts.git
+    path: microservice
+    targetRevision: HEAD
+
+# Chart values (infra-helm-charts microservice/values.yaml).
+nameOverride: podinfo
+
+image:
+  repository: ghcr.io/stefanprodan/podinfo
+  tag: "6.14.1"
+
+service:
+  targetPort: 9898

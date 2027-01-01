@@ -1,0 +1,2 @@
+# Per-cluster overrides for cert-manager on workloads. None today: see base/cert-manager/default.yaml.
+{}

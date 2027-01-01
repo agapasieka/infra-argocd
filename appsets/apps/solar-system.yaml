@@ -1,0 +1,92 @@
+# solar-system: the app keeps its deploy config in its own repo, same shape as the platform:
+#   deploy/base/default.yaml                 `argocd:` block (chart, sync options) + the app's default values
+#   deploy/clusters/<cluster>/<env>/values.yaml  one env on one cluster; the folder existing means "deploy here"
+# -> one Application solar-system-<env> per env folder: cluster k3d-<cluster>, namespace <env> (created by Argo with
+# the PSA labels from argocd.podSecurity), AppProject apps. The solar-system repo is tracked at HEAD: merging there
+# deploys. One file per app in appsets/apps/; copy this one for the next app (change the repo and the name prefix).
+#
+# `argocd:` keys read here: chart.repoURL + chart.path + chart.targetRevision (Git) | chart.name + chart.version
+# (Helm repo), serverSideApply, serverSideDiff, podSecurity, extraSyncOptions (list), ignoreDifferences (list).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: solar-system
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - git:
+              repoURL: https://github.com/agapasieka/solar-system.git
+              revision: HEAD
+              files:
+                - path: deploy/base/default.yaml
+          # pathParamPrefix: both children are Git generators (their .path would clash).
+          - git:
+              repoURL: https://github.com/agapasieka/solar-system.git
+              revision: HEAD
+              pathParamPrefix: target
+              directories:
+                - path: deploy/clusters/*/*
+  template:
+    metadata:
+      name: 'solar-system-{{ .target.path.basename }}'
+      namespace: argocd
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io  # roots-off deletes what this app deployed
+    spec:
+      project: apps  # templatePatch cannot change the project (Argo CD pins it to the template's)
+      destination:
+        name: 'k3d-{{ index .target.path.segments 2 }}'
+        namespace: '{{ .target.path.basename }}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        retry:
+          limit: 10
+          backoff:
+            duration: 15s
+            factor: 2
+            maxDuration: 3m
+  templatePatch: |
+    {{- $a := .argocd }}
+    {{- $opts := list "CreateNamespace=true" }}
+    {{- if index $a "serverSideApply" }}{{ $opts = append $opts "ServerSideApply=true" }}{{ end }}
+    {{- range (index $a "extraSyncOptions") }}{{ $opts = append $opts . }}{{ end }}
+    {{- if index $a "serverSideDiff" }}
+    metadata:
+      annotations:
+        argocd.argoproj.io/compare-options: ServerSideDiff=true
+    {{- end }}
+    spec:
+      sources:
+        - repoURL: {{ $a.chart.repoURL | quote }}
+          {{- if hasKey $a.chart "name" }}
+          chart: {{ $a.chart.name | quote }}
+          targetRevision: {{ $a.chart.version | toString | quote }}
+          {{- else }}
+          path: {{ $a.chart.path | quote }}
+          targetRevision: {{ $a.chart.targetRevision | toString | quote }}
+          {{- end }}
+          helm:
+            valueFiles:
+              - {{ printf "$values/%s/%s" .path.path .path.filename | quote }}
+              - {{ printf "$values/%s/values.yaml" .target.path.path | quote }}
+        - repoURL: https://github.com/agapasieka/solar-system.git
+          targetRevision: HEAD
+          ref: values
+      {{- with index $a "ignoreDifferences" }}
+      ignoreDifferences: {{ toJson . }}
+      {{- end }}
+      syncPolicy:
+        {{- with index $a "podSecurity" }}
+        managedNamespaceMetadata:
+          labels:
+            pod-security.kubernetes.io/enforce: {{ . | quote }}
+            pod-security.kubernetes.io/audit: {{ . | quote }}
+            pod-security.kubernetes.io/warn: {{ . | quote }}
+        {{- end }}
+        syncOptions: {{ toJson $opts }}

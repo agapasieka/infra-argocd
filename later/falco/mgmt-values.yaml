@@ -1,0 +1,3 @@
+# Parked: becomes clusters/mgmt/falco/values.yaml. mgmt-specific overrides for the falco chart, layered on top
+# of default.yaml. Empty for now: nothing mgmt-specific differs from the shared defaults yet.
+{}
