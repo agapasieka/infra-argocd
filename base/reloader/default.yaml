@@ -9,7 +9,7 @@ reloader:
   ignoreSecrets: true
   readOnlyRootFileSystem: true  # the chart mounts an emptyDir at /tmp/ for it
   deployment:
-    # PSA restricted-compliant (the reloader namespace stays unlabelled; see README)
+    # PSA restricted-compliant: namespace reloader is labelled restricted (platform/reloader/application-workloads.yaml)
     securityContext:
       runAsNonRoot: true
       runAsUser: 65534
@@ -21,7 +21,7 @@ reloader:
       capabilities:
         drop:
           - ALL
-    # Requests only for CPU (throttling it only delays reloads).
+    # CPU: request only, no limit (throttling only delays reloads). Memory: request + limit.
     resources:
       requests:
         cpu: 10m
