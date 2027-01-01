@@ -6,8 +6,9 @@
 # deploys. One file per app in appsets/apps/; copy this one for the next app (change the repo and the name prefix).
 #
 # The app repo only chooses the chart's version (`argocd.chart.targetRevision` in deploy/base/default.yaml) and the
-# values. The chart source (infra-helm-charts, path microservice), project, destination rules, namespace labels and
-# sync options are fixed here; any other key under `argocd:` makes the render fail (templatePatch), so it can't be
+# values. The chart source (infra-helm-charts, path microservice), project, destination rules, namespace labels,
+# sync options and service.type=ClusterIP (helm parameter, beats the values files) are fixed here; any other key
+# under `argocd:` makes the render fail (templatePatch), so it can't be
 # set by mistake and silently ignored.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
@@ -20,18 +21,20 @@ spec:
   generators:
     - matrix:
         generators:
+          # First: the env folders (.target.path; segments [deploy, clusters, <cluster>, <env>]). The first child's
+          # params win the matrix merge (goTemplate: mergo WithOverride), so a key in the app repo's
+          # default.yaml (e.g. a top-level `target:`) can't change the name, destination or values path.
+          - git:
+              repoURL: https://github.com/agapasieka/solar-system.git
+              revision: HEAD
+              pathParamPrefix: target  # both children are Git generators (their .path would clash)
+              directories:
+                - path: deploy/clusters/*/*
           - git:
               repoURL: https://github.com/agapasieka/solar-system.git
               revision: HEAD
               files:
                 - path: deploy/base/default.yaml
-          # pathParamPrefix: both children are Git generators (their .path would clash).
-          - git:
-              repoURL: https://github.com/agapasieka/solar-system.git
-              revision: HEAD
-              pathParamPrefix: target
-              directories:
-                - path: deploy/clusters/*/*
   template:
     metadata:
       name: 'solar-system-{{ .target.path.basename }}'
@@ -47,6 +50,9 @@ spec:
           path: microservice
           targetRevision: '{{ .argocd.chart.targetRevision }}'  # required in deploy/base/default.yaml
           helm:
+            parameters:  # override the values files: no LoadBalancer/NodePort past the gateway from the app repo
+              - name: service.type
+                value: ClusterIP
             valueFiles:
               - '$values/{{ .path.path }}/{{ .path.filename }}'
               - '$values/{{ .target.path.path }}/values.yaml'

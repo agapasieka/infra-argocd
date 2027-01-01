@@ -31,7 +31,9 @@ GitOps repo for Argo CD on the `k3d-mgmt` cluster (clusters come from
   chart makes the Certificate); the app only renders its HTTPRoute (chart `microservice` `httpRoute`).
 - `appsets/apps/*.yaml`: the app repo may only choose the chart version (`argocd.chart.targetRevision`) and values.
   Keep the chart source, project (`apps`), namespace labels (PSA `restricted`) and sync options in the
-  ApplicationSet, never read from the app repo (its templatePatch fails on any other `argocd:` key). AppProject `apps`
+  ApplicationSet, never read from the app repo (its templatePatch fails on any other `argocd:` key). Keep the
+  directories generator FIRST in every matrix: the first child's params win the merge, so file contents can't
+  override `.target.*` (name, destination). `service.type` stays pinned to ClusterIP (helm.parameters). AppProject `apps`
   (`argocd/project-apps.yaml`) stays narrow: destinations `k3d-workloads` `dev`/`staging`, the chart's kinds only.
 - `later/`: parked components/apps in the same shape (`default.yaml` + `<cluster>-values.yaml`), read by nothing.
   Moving the files into `base/` + `clusters/` deploys them.

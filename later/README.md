@@ -9,7 +9,9 @@ No ApplicationSet reads this folder.
   To deploy: move `default.yaml` to `base/falco/default.yaml` and `mgmt-values.yaml` to
   `clusters/mgmt/falco/values.yaml`; `appsets/platform.yaml` then generates `falco-mgmt` (destination: mgmt).
 - **`podinfo/`**: the first test app (chart `microservice`), comes back as a parked, on-demand study app
-  (`make enable`, plan Task 9). It renders exactly as before. To deploy, give it the app layout:
-  `default.yaml` → `deploy/base/default.yaml`, `workloads-values.yaml` → `deploy/clusters/workloads/dev/values.yaml`
-  (namespace `dev` on `k3d-workloads`; there is no `k3d-dev` cluster) in an app repo, plus an
-  `appsets/apps/podinfo.yaml` and that repo in AppProject `apps`.
+  (`make enable`, plan Task 9). It is already in the app `deploy/` shape: its `argocd:` block holds only
+  `chart.targetRevision` (the app ApplicationSet fixes the chart source and rejects other keys), and its values carry
+  the same PSA `restricted` security contexts as solar-system (numeric uid 100/gid 101, read-only root with `/tmp`,
+  no capabilities) plus the gateway-only NetworkPolicy. To unpark: `default.yaml` → `deploy/base/default.yaml`,
+  `workloads-values.yaml` → `deploy/clusters/workloads/dev/values.yaml` in an app repo, an `appsets/apps/podinfo.yaml`
+  (copy of `solar-system.yaml` with that repo) and the repo in AppProject `apps` `sourceRepos`.

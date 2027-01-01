@@ -31,7 +31,7 @@ clusters/<cluster>/<comp>/values.yaml  that cluster's overrides; the folder exis
 ```
 
 `ls clusters/workloads` lists what runs on workloads. [`appsets/platform.yaml`](appsets/platform.yaml) is one
-ApplicationSet (matrix: every `base/*/default.yaml` x the `clusters/*/<comp>` folders) that generates one Application
+ApplicationSet (matrix: every `clusters/*/<comp>` folder x its `base/<comp>/default.yaml`) that generates one Application
 `<comp>-<cluster>` per pair: destination `k3d-<cluster>` (mgmt: Argo CD's own cluster), multi-source with the chart
 from `argocd.chart` and `valueFiles: [base/<comp>/default.yaml, clusters/<cluster>/<comp>/values.yaml]` through
 `$values`. Helm values layering only, no Kustomize for charts. The charts ignore the extra `argocd:` key; a chart
@@ -58,7 +58,8 @@ for the namespace labels), `ignoreDifferences`, `extraSyncOptions`. Every genera
 15 s doubling to 3 min), because sibling Applications don't wait for each other's health.
 
 Adding a component: `base/<comp>/default.yaml` plus one `clusters/<cluster>/<comp>/values.yaml` (`{}` if there is
-nothing to override) per cluster. Installing an existing component on another cluster: add only the cluster folder.
+nothing to override) per cluster. A cluster folder without a matching `base/<comp>/` generates nothing (no error):
+check the spelling. Installing an existing component on another cluster: add only the cluster folder.
 
 ## Apps (microservices): deploy config in their own repo
 
@@ -68,8 +69,11 @@ An app keeps its deploy config in its own repo with the same shape, under `deplo
 `<app>-<env>`: destination `k3d-<cluster>`, namespace `<env>` (Argo creates it, `CreateNamespace=true`, with the
 three Pod Security `restricted` labels in `managedNamespaceMetadata`), AppProject `apps`. The app repo only chooses
 the chart version (`argocd.chart.targetRevision`) and its values: the chart source (infra-helm-charts `microservice`),
-project, namespace labels and sync options are fixed in the ApplicationSet, and any other `argocd:` key in the app
-repo fails the render.
+project, namespace labels, sync options and `service.type: ClusterIP` (a Helm parameter, which beats the values
+files, so no LoadBalancer/NodePort past the gateway) are fixed in the ApplicationSet, and any other `argocd:` key in
+the app repo fails the render. The directories generator is the matrix's first child, so its `.target.*` parameters
+win the merge and no key in the app's `default.yaml` can change an Application's name, destination or values path
+(`appsets/platform.yaml` uses the same order).
 The app's repo is tracked at `HEAD`: **merging to its master deploys**, and a promotion is a PR there.
 
 [`appsets/apps/solar-system.yaml`](appsets/apps/solar-system.yaml): `solar-system-dev` and `solar-system-staging` on

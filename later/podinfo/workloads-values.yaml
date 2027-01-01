@@ -1,3 +1,4 @@
 # Parked: becomes deploy/clusters/workloads/dev/values.yaml (namespace dev on k3d-workloads; there is no k3d-dev
-# cluster). No overrides today: see default.yaml.
+# cluster). To give it a host, add httpRoute {enabled, hostname, sectionName} here and a listener with
+# certificate: true in clusters/workloads/gateway/values.yaml.
 {}

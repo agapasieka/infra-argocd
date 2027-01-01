@@ -1,7 +1,8 @@
 # One ApplicationSet for every platform component, ours or upstream.
 #   base/<comp>/default.yaml            the component: `argocd:` block (chart, namespace, sync options) + default values
 #   clusters/<cluster>/<comp>/values.yaml  that cluster's overrides; the folder existing means "install <comp> here"
-# -> one Application <comp>-<cluster> per pair (matrix: each default.yaml x the clusters/*/<comp> folders).
+# -> one Application <comp>-<cluster> per pair (matrix: each clusters/<cluster>/<comp> folder x base/<comp>/default.yaml;
+# a cluster folder without a base/<comp>/default.yaml generates nothing).
 #
 # `argocd:` keys (all optional except chart):
 #   chart.repoURL + chart.name + chart.version (Helm repo) | chart.path + chart.targetRevision (Git)
@@ -26,20 +27,23 @@ spec:
   generators:
     - matrix:
         generators:
-          # Parameters: the file's contents (.argocd, .<chart values>) and .path (.path.basename = <comp>).
-          - git:
-              repoURL: https://github.com/agapasieka/infra-argocd.git
-              revision: HEAD
-              files:
-                - path: base/*/default.yaml
-          # Uses .path.basename from the first generator. pathParamPrefix: two Git generators in one matrix
-          # would otherwise both produce .path and the matrix fails on the clash.
+          # First: the cluster folders (.target.path; segments [clusters, <cluster>, <comp>]). The first child's
+          # params win the matrix merge (goTemplate: mergo WithOverride), so no key inside a default.yaml can
+          # override .target.* (destination, name, cluster values path).
           - git:
               repoURL: https://github.com/agapasieka/infra-argocd.git
               revision: HEAD
               pathParamPrefix: target
               directories:
-                - path: 'clusters/*/{{ .path.basename }}'
+                - path: clusters/*/*
+          # Second, once per cluster folder: that component's default.yaml. Parameters: the file's contents
+          # (.argocd, .<chart values>) and .path (.path.basename = <comp>). pathParamPrefix above keeps the two
+          # Git generators' path params apart (a matrix fails on the clash otherwise).
+          - git:
+              repoURL: https://github.com/agapasieka/infra-argocd.git
+              revision: HEAD
+              files:
+                - path: 'base/{{ index .target.path.segments 2 }}/default.yaml'
   template:
     metadata:
       name: '{{ .path.basename }}-{{ index .target.path.segments 1 }}'
