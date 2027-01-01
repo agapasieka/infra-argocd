@@ -1,0 +1,27 @@
+# Values for the stakater/reloader chart (platform/reloader, workloads only: mgmt runs no apps).
+# Reloader rolls a Deployment annotated reloader.stakater.com/auto: "true" when a ConfigMap/Secret it uses changes.
+reloader:
+  # annotations, not the default env-vars: env-vars edits the container list, which Argo CD's selfHeal would undo.
+  # annotations only sets reloader.stakater.com/last-reloaded-from on the pod template, a field Argo doesn't own.
+  reloadStrategy: annotations
+  readOnlyRootFileSystem: true  # the chart mounts an emptyDir at /tmp/ for it
+  deployment:
+    # PSA restricted-compliant (the reloader namespace stays unlabelled; see README)
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 65534
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+          - ALL
+    # Requests only for CPU (throttling it only delays reloads).
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
