@@ -47,6 +47,24 @@ This is distinct from `later/podinfo/` (parked, see `later/README.md`), which us
 chart from `infra-helm-charts` (something we author) and its values from `home-platform-lab`
 (per-environment, not shared platform defaults) — different repos, same underlying pattern.
 
+# solar-system (first app, `dev` + `staging` on workloads)
+
+`apps/solar-system/application-{dev,staging}.yaml`: one multi-source Application per env, destination
+`k3d-workloads`, namespace `dev` / `staging`. Two chart sources from `infra-helm-charts` (`HEAD`):
+`microservice` with `$values/apps/solar-system/values.yaml` + `values-<env>.yaml`, and `gateway-route` with
+`$values/apps/solar-system/route-<env>.yaml` (Certificate `solar-<env>-gateway-tls` in `gateway`, HTTPRoute on listener
+`solar-<env>`), values from `home-platform-lab`. Hosts `https://solar-dev.localhost:8081` and
+`https://solar-staging.localhost:8081` (listeners in `clusters/workloads/gateway/values.yaml`, each only for HTTPRoutes
+from its namespace; TLS ends at the gateway, plain HTTP to the pod on 8080).
+Security baseline: Argo creates both namespaces (`CreateNamespace=true`) with the three Pod Security `restricted`
+labels (`managedNamespaceMetadata`), and the chart adds a default-deny NetworkPolicy (ingress only from `gateway`, no egress).
+
+Reloader (`platform/reloader/application-workloads.yaml`, stakater chart pinned `2.2.21`, values
+`base/reloader/default.yaml`, namespace `reloader`, also `restricted`) rolls the pods when their ConfigMap changes.
+`reloader.reloadStrategy: annotations`: the default `env-vars` strategy edits the container list, which selfHeal would
+revert; the annotation strategy only adds `reloader.stakater.com/last-reloaded-from` to the pod template, which Argo
+(server-side apply) doesn't own.
+
 # Access ArgoCD UI
 1. Open https://localhost:8443 (self-signed certificate warning is expected).
 2. Retrieve the initial password from the secret in the argocd namespace
