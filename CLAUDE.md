@@ -35,8 +35,6 @@ GitOps repo for Argo CD on the `k3d-mgmt` cluster (clusters come from
   directories generator FIRST in every matrix: the first child's params win the merge, so file contents can't
   override `.target.*` (name, destination). `service.type` stays pinned to ClusterIP (helm.parameters). AppProject `apps`
   (`argocd/project-apps.yaml`) stays narrow: destinations `k3d-workloads` `dev`/`staging`, the chart's kinds only.
-- `later/`: parked components/apps in the same shape (`default.yaml` + `<cluster>-values.yaml`), read by nothing.
-  Moving the files into `base/` + `clusters/` deploys them.
 
 ## Rules
 - `bootstrap/clusters/` holds only `*.example` templates. Never create the filled-in
