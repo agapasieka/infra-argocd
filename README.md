@@ -66,22 +66,24 @@ An app keeps its deploy config in its own repo with the same shape, under `deplo
 `deploy/base/default.yaml` (`argocd:` block with chart `microservice` + the app's defaults) and
 `deploy/clusters/<cluster>/<env>/values.yaml`. One ApplicationSet per app in `appsets/apps/<app>.yaml` generates
 `<app>-<env>`: destination `k3d-<cluster>`, namespace `<env>` (Argo creates it, `CreateNamespace=true`, with the
-three Pod Security `restricted` labels from `argocd.podSecurity` in `managedNamespaceMetadata`), AppProject `apps`.
+three Pod Security `restricted` labels in `managedNamespaceMetadata`), AppProject `apps`. The app repo only chooses
+its chart (`argocd.chart`) and its values: project, namespace labels and sync options are fixed in the ApplicationSet.
 The app's repo is tracked at `HEAD`: **merging to its master deploys**, and a promotion is a PR there.
 
 [`appsets/apps/solar-system.yaml`](appsets/apps/solar-system.yaml): `solar-system-dev` and `solar-system-staging` on
 `k3d-workloads`, chart `microservice` (>= 0.3.0) from infra-helm-charts at `HEAD`. The chart's `httpRoute` values
-render the `HTTPRoute` (listener `solar-<env>`) and the gateway `Certificate` `solar-<env>-gateway-tls` in namespace
-`gateway`; hosts `https://solar-dev.localhost:8081` and `https://solar-staging.localhost:8081` (listeners in
+render the `HTTPRoute` (listener `solar-<env>`); the listener's `Certificate` `solar-<env>-gateway-tls` belongs to
+the platform (`certificate: true` in `clusters/workloads/gateway/values.yaml`, chart `lab-gateway` >= 0.3.0); hosts `https://solar-dev.localhost:8081` and `https://solar-staging.localhost:8081` (listeners in
 `clusters/workloads/gateway/values.yaml`, each only for HTTPRoutes from its namespace; TLS ends at the gateway, plain
 HTTP to the pod on 8080). The chart also adds a default-deny NetworkPolicy (ingress only from `gateway`, no egress).
 Reloader (`reloadStrategy: annotations`, see `base/reloader/default.yaml`) rolls the pods when their ConfigMap
 changes: the default `env-vars` strategy edits the container list, which selfHeal would revert.
 
 AppProject `apps` ([`argocd/project-apps.yaml`](argocd/project-apps.yaml), applied by the self-managed `argocd` app):
-sources only the app repos + infra-helm-charts, destinations only `k3d-workloads` namespaces `dev`, `staging` and
-`gateway` (the route's Certificate), and the only cluster-scoped objects allowed are the Namespaces `dev` and
-`staging` that Argo CD creates. A new app: add its repo to `sourceRepos`, copy `appsets/apps/solar-system.yaml`, and
+sources only the app repos + infra-helm-charts, destinations only `k3d-workloads` namespaces `dev` and `staging`,
+namespaced kinds only what `microservice` renders (Deployment, Service, ConfigMap, NetworkPolicy, HTTPRoute), and
+the only cluster-scoped objects allowed are the Namespaces `dev` and `staging`: Argo CD checks the Namespace that
+`CreateNamespace=true` creates against the project like any other resource, so an empty list would fail every sync. A new app: add its repo to `sourceRepos`, copy `appsets/apps/solar-system.yaml`, and
 add it to `appsets/kustomization.yaml`.
 
 Parked components and apps live in [`later/`](later/README.md) in the same shape; no ApplicationSet reads it.

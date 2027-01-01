@@ -1,12 +1,13 @@
 # solar-system: the app keeps its deploy config in its own repo, same shape as the platform:
-#   deploy/base/default.yaml                 `argocd:` block (chart, sync options) + the app's default values
+#   deploy/base/default.yaml                 `argocd:` block (chart reference) + the app's default values
 #   deploy/clusters/<cluster>/<env>/values.yaml  one env on one cluster; the folder existing means "deploy here"
 # -> one Application solar-system-<env> per env folder: cluster k3d-<cluster>, namespace <env> (created by Argo with
-# the PSA labels from argocd.podSecurity), AppProject apps. The solar-system repo is tracked at HEAD: merging there
+# the PSA restricted labels below), AppProject apps (which only allows k3d-workloads dev/staging, whatever folder). The solar-system repo is tracked at HEAD: merging there
 # deploys. One file per app in appsets/apps/; copy this one for the next app (change the repo and the name prefix).
 #
-# `argocd:` keys read here: chart.repoURL + chart.path + chart.targetRevision (Git) | chart.name + chart.version
-# (Helm repo), serverSideApply, serverSideDiff, podSecurity, extraSyncOptions (list), ignoreDifferences (list).
+# The app repo only chooses its chart (`argocd.chart`: chart.repoURL + chart.path + chart.targetRevision, or
+# chart.name + chart.version for a Helm repo; AppProject apps limits the repos) and its values. Project, destination,
+# namespace labels and sync options are fixed here, so a change in the app repo can't widen them.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -34,6 +35,8 @@ spec:
     metadata:
       name: 'solar-system-{{ .target.path.basename }}'
       namespace: argocd
+      annotations:
+        argocd.argoproj.io/compare-options: ServerSideDiff=true
       finalizers:
         - resources-finalizer.argocd.argoproj.io  # roots-off deletes what this app deployed
     spec:
@@ -42,25 +45,26 @@ spec:
         name: 'k3d-{{ index .target.path.segments 2 }}'
         namespace: '{{ .target.path.basename }}'
       syncPolicy:
+        managedNamespaceMetadata:
+          labels:  # security baseline: Pod Security "restricted" on the namespace Argo creates
+            pod-security.kubernetes.io/enforce: restricted
+            pod-security.kubernetes.io/audit: restricted
+            pod-security.kubernetes.io/warn: restricted
         automated:
           prune: true
           selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true  # Reloader's pod-template annotation stays unowned by Argo, so selfHeal leaves it
         retry:
           limit: 10
           backoff:
             duration: 15s
             factor: 2
             maxDuration: 3m
+  # Only the chart source comes from the app repo's argocd: block.
   templatePatch: |
     {{- $a := .argocd }}
-    {{- $opts := list "CreateNamespace=true" }}
-    {{- if index $a "serverSideApply" }}{{ $opts = append $opts "ServerSideApply=true" }}{{ end }}
-    {{- range (index $a "extraSyncOptions") }}{{ $opts = append $opts . }}{{ end }}
-    {{- if index $a "serverSideDiff" }}
-    metadata:
-      annotations:
-        argocd.argoproj.io/compare-options: ServerSideDiff=true
-    {{- end }}
     spec:
       sources:
         - repoURL: {{ $a.chart.repoURL | quote }}
@@ -78,15 +82,3 @@ spec:
         - repoURL: https://github.com/agapasieka/solar-system.git
           targetRevision: HEAD
           ref: values
-      {{- with index $a "ignoreDifferences" }}
-      ignoreDifferences: {{ toJson . }}
-      {{- end }}
-      syncPolicy:
-        {{- with index $a "podSecurity" }}
-        managedNamespaceMetadata:
-          labels:
-            pod-security.kubernetes.io/enforce: {{ . | quote }}
-            pod-security.kubernetes.io/audit: {{ . | quote }}
-            pod-security.kubernetes.io/warn: {{ . | quote }}
-        {{- end }}
-        syncOptions: {{ toJson $opts }}
