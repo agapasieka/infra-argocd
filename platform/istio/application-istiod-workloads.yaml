@@ -16,7 +16,7 @@ spec:
       helm:
         releaseName: istiod
         valueFiles:
-          - $values/base/istio/istiod.yaml
+          - $values/base/istio/default.yaml
     - repoURL: https://github.com/agapasieka/infra-argocd.git
       targetRevision: HEAD
       ref: values
