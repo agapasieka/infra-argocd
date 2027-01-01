@@ -1,6 +1,8 @@
 # workloads: the redirect Location points at the host HTTPS port (8081), not 443.
 # HTTPS listeners for solar-system (solar-dev.localhost, solar-staging.localhost), each only for HTTPRoutes from
-# its own namespace. Their certificates and routes: home-platform-lab apps/solar-system/route-<env>.yaml.
+# its own namespace. certificate: true = this chart (lab-gateway >= 0.3.0) makes the listener's Certificate
+# (lab-ca, Secret certificateName), so the app never writes to namespace gateway. The routes: the solar-system repo,
+# deploy/clusters/workloads/<env>/values.yaml (chart microservice, httpRoute).
 http:
   redirectPort: 8081
 listeners:
@@ -9,8 +11,10 @@ listeners:
     certificateName: solar-dev-gateway-tls
     allowedNamespace: dev
     kind: HTTPRoute
+    certificate: true
   - name: solar-staging
     hostname: solar-staging.localhost
     certificateName: solar-staging-gateway-tls
     allowedNamespace: staging
     kind: HTTPRoute
+    certificate: true

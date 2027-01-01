@@ -1,3 +1,18 @@
+# Component gateway: Gateway lab.
+# `argocd:` is read by appsets/platform.yaml (chart, namespace, sync options); the chart ignores it.
+argocd:
+  chart:
+    repoURL: https://github.com/agapasieka/infra-helm-charts.git
+    path: lab-gateway
+    targetRevision: master  # pin to a chart tag in Task 9
+  namespace: gateway
+  syncWave: "3"  # after istiod: its controller turns Gateway lab into a Deployment and Service
+  createNamespace: true
+  serverSideApply: true
+  serverSideDiff: true
+  extraSyncOptions:
+    - SkipDryRunOnMissingResource=true  # Gateway/HTTPRoute CRDs may not be established on first sync
+
 # Values for chart lab-gateway (infra-helm-charts), both clusters: Gateway lab in namespace gateway, class istio,
 # shared http listener + http-to-https redirect. Per-cluster: redirect port and HTTPS listeners.
 gateway:

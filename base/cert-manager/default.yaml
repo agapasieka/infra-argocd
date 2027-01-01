@@ -1,28 +1,42 @@
+# Component cert-manager: our wrapper chart infra-helm-charts/cert-manager (upstream jetstack cert-manager v1.22.0 as a
+# vendored dependency). Wrapped because upstream's values schema rejects the top-level `argocd:` key.
+# `argocd:` is read by appsets/platform.yaml (chart, namespace, sync options); the wrapper ignores it.
+argocd:
+  chart:
+    repoURL: https://github.com/agapasieka/infra-helm-charts.git
+    path: cert-manager  # wraps jetstack cert-manager v1.22.0 (Chart.yaml dependency, vendored in charts/)
+    targetRevision: master  # pin to a chart tag in Task 9
+  namespace: cert-manager
+  syncWave: "0"
+  createNamespace: true
+
+# Upstream chart values go under `cert-manager:` (the dependency's name).
 # Shared values for the cert-manager chart on every lab cluster.
 # Requests only, no CPU limits (throttling the controller just slows issuance).
-crds:
-  enabled: true
-  keep: true  # a chart uninstall must not delete the CRDs (and with them every Certificate)
+cert-manager:
+  crds:
+    enabled: true
+    keep: true  # a chart uninstall must not delete the CRDs (and with them every Certificate)
 
-resources:
-  requests:
-    cpu: 10m
-    memory: 64Mi
-  limits:
-    memory: 256Mi
-
-webhook:
-  resources:
-    requests:
-      cpu: 10m
-      memory: 32Mi
-    limits:
-      memory: 128Mi
-
-cainjector:
   resources:
     requests:
       cpu: 10m
       memory: 64Mi
     limits:
       memory: 256Mi
+
+  webhook:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+
+  cainjector:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 256Mi

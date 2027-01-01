@@ -1,4 +1,16 @@
-# Values for the stakater/reloader chart (platform/reloader, workloads only: mgmt runs no apps).
+# Component reloader (upstream chart, workloads only: mgmt runs no apps).
+# `argocd:` is read by appsets/platform.yaml (chart, namespace, sync options); the chart ignores it.
+argocd:
+  chart:
+    repoURL: https://stakater.github.io/stakater-charts
+    name: reloader
+    version: 2.2.21  # app v1.4.25
+  namespace: reloader
+  syncWave: "0"  # needs nothing else; the apps it reloads come from appsets/apps/
+  createNamespace: true
+  podSecurity: restricted  # namespace labels (managedNamespaceMetadata); Reloader's pod is restricted-compliant
+
+# Chart values (stakater/reloader).
 # Reloader rolls a Deployment annotated reloader.stakater.com/auto: "true" when a ConfigMap/Secret it uses changes.
 reloader:
   # annotations, not the default env-vars: env-vars edits the container list, which Argo CD's selfHeal would undo.
@@ -9,7 +21,7 @@ reloader:
   ignoreSecrets: true
   readOnlyRootFileSystem: true  # the chart mounts an emptyDir at /tmp/ for it
   deployment:
-    # PSA restricted-compliant: namespace reloader is labelled restricted (platform/reloader/application-workloads.yaml)
+    # PSA restricted-compliant: namespace reloader is labelled restricted (argocd.podSecurity above)
     securityContext:
       runAsNonRoot: true
       runAsUser: 65534

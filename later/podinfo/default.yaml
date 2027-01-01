@@ -1,0 +1,63 @@
+# Parked (see later/README.md): podinfo, the first test app, already in the app deploy/ shape. To unpark it, copy this
+# file to an app repo's deploy/base/default.yaml and workloads-values.yaml to deploy/clusters/workloads/dev/values.yaml,
+# add an appsets/apps/podinfo.yaml (copy of solar-system.yaml with that repo) and the repo to AppProject apps.
+# `argocd:` holds only the chart version, as the app ApplicationSet requires (chart source fixed there: microservice).
+argocd:
+  chart:
+    targetRevision: HEAD
+
+# Chart values (infra-helm-charts microservice/values.yaml).
+nameOverride: podinfo
+fullnameOverride: podinfo
+
+image:
+  repository: ghcr.io/stefanprodan/podinfo
+  tag: "6.14.1"
+
+service:
+  targetPort: 9898
+
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: http
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    cpu: 100m
+    memory: 64Mi
+
+# PSA "restricted" (the app ApplicationSet labels every namespace restricted), same baseline as solar-system. The image
+# runs as user "app" (uid 100, gid 101, non-numeric USER), so runAsUser must be numeric for runAsNonRoot. Checked
+# locally 2027-01-01: 6.14.1 with --read-only --tmpfs /tmp --user 100:101 --cap-drop ALL serves /healthz and /readyz.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 100
+  runAsGroup: 101
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 100
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+tmpDir:
+  enabled: true
+
+# Only the gateway may reach the pod, on 9898; no egress.
+networkPolicy:
+  enabled: true
+  ingressNamespaces:
+    - gateway

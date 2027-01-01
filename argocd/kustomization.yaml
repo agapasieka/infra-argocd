@@ -1,3 +1,4 @@
 resources:
   - application.yaml
   - project.yaml
+  - project-apps.yaml

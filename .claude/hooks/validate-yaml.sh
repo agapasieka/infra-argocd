@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PostToolUse hook for infra-argocd (Write | Edit | MultiEdit).
 # After Claude edits a YAML file: check it parses (all documents), and if it is
-# under argocd/ also check `kustomize build argocd/` still renders.
+# under argocd/ or appsets/ also check `kustomize build` of that folder still renders.
 # Exit 2 = feed the error back to Claude so it fixes the file.
 # Uses macOS system Ruby + kustomize, so nothing extra to install.
 # Psych.parse_stream only builds the syntax tree (no object creation), so a
@@ -21,11 +21,13 @@ if command -v ruby >/dev/null; then
   fi
 fi
 
-if [[ "$f" == "$root/argocd/"* ]] && command -v kustomize >/dev/null; then
-  if ! err=$(kustomize build "$root/argocd" 2>&1 >/dev/null); then
-    echo "kustomize build argocd/ failed after editing ${f#$root/}:" >&2
-    echo "$err" | head -10 >&2
-    exit 2
+for dir in argocd appsets; do
+  if [[ "$f" == "$root/$dir/"* ]] && command -v kustomize >/dev/null; then
+    if ! err=$(kustomize build "$root/$dir" 2>&1 >/dev/null); then
+      echo "kustomize build $dir/ failed after editing ${f#$root/}:" >&2
+      echo "$err" | head -10 >&2
+      exit 2
+    fi
   fi
-fi
+done
 exit 0

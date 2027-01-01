@@ -1,2 +1,0 @@
-# mgmt-specific overrides for the falco chart, layered on top of base/falco/default.yaml.
-# Empty for now — nothing mgmt-specific differs from the shared defaults yet.

@@ -1,0 +1,2 @@
+# Per-cluster overrides for istio-base on workloads. None today: see base/istio-base/default.yaml.
+{}

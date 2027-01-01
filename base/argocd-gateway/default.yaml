@@ -1,3 +1,17 @@
+# Component argocd-gateway (mgmt only): Argo CD behind Gateway lab.
+# `argocd:` is read by appsets/platform.yaml (chart, namespace, sync options); the chart ignores it.
+argocd:
+  chart:
+    repoURL: https://github.com/agapasieka/infra-helm-charts.git
+    path: gateway-route
+    targetRevision: master  # pin to a chart tag in Task 9
+  namespace: argocd
+  syncWave: "4"  # after gateway (3): the lab Gateway and its HTTPS listeners must exist
+  serverSideApply: true
+  serverSideDiff: true
+  extraSyncOptions:
+    - SkipDryRunOnMissingResource=true  # Certificate/HTTPRoute/GRPCRoute/BackendTLSPolicy CRDs may not be established on first sync
+
 # Values for chart gateway-route (infra-helm-charts): Argo CD behind Gateway lab (mgmt only).
 # TLS terminates at the gateway (argocd.localhost, grpc.argocd.localhost; listeners in clusters/mgmt/gateway),
 # then is re-encrypted to argocd-server (BackendTLSPolicy). Needs ConfigMap argocd/lab-ca (public CA cert,

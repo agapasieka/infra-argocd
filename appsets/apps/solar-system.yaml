@@ -1,0 +1,91 @@
+# solar-system: the app keeps its deploy config in its own repo, same shape as the platform:
+#   deploy/base/default.yaml                 `argocd:` block (chart reference) + the app's default values
+#   deploy/clusters/<cluster>/<env>/values.yaml  one env on one cluster; the folder existing means "deploy here"
+# -> one Application solar-system-<env> per env folder: cluster k3d-<cluster>, namespace <env> (created by Argo with
+# the PSA restricted labels below), AppProject apps (which only allows k3d-workloads dev/staging, whatever folder). The solar-system repo is tracked at HEAD: merging there
+# deploys. One file per app in appsets/apps/; copy this one for the next app (change the repo and the name prefix).
+#
+# The app repo only chooses the chart's version (`argocd.chart.targetRevision` in deploy/base/default.yaml) and the
+# values. The chart source (infra-helm-charts, path microservice), project, destination rules, namespace labels,
+# sync options and service.type=ClusterIP (helm parameter, beats the values files) are fixed here; any other key
+# under `argocd:` makes the render fail (templatePatch), so it can't be
+# set by mistake and silently ignored.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: solar-system
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          # First: the env folders (.target.path; segments [deploy, clusters, <cluster>, <env>]). The first child's
+          # params win the matrix merge (goTemplate: mergo WithOverride), so a key in the app repo's
+          # default.yaml (e.g. a top-level `target:`) can't change the name, destination or values path.
+          - git:
+              repoURL: https://github.com/agapasieka/solar-system.git
+              revision: HEAD
+              pathParamPrefix: target  # both children are Git generators (their .path would clash)
+              directories:
+                - path: deploy/clusters/*/*
+          - git:
+              repoURL: https://github.com/agapasieka/solar-system.git
+              revision: HEAD
+              files:
+                - path: deploy/base/default.yaml
+  template:
+    metadata:
+      name: 'solar-system-{{ .target.path.basename }}'
+      namespace: argocd
+      annotations:
+        argocd.argoproj.io/compare-options: ServerSideDiff=true
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io  # roots-off deletes what this app deployed
+    spec:
+      project: apps  # templatePatch cannot change the project (Argo CD pins it to the template's)
+      sources:
+        - repoURL: https://github.com/agapasieka/infra-helm-charts.git  # fixed: AppProject apps allows only this chart repo
+          path: microservice
+          targetRevision: '{{ .argocd.chart.targetRevision }}'  # required in deploy/base/default.yaml
+          helm:
+            parameters:  # override the values files: no LoadBalancer/NodePort past the gateway from the app repo
+              - name: service.type
+                value: ClusterIP
+            valueFiles:
+              - '$values/{{ .path.path }}/{{ .path.filename }}'
+              - '$values/{{ .target.path.path }}/values.yaml'
+        - repoURL: https://github.com/agapasieka/solar-system.git
+          targetRevision: HEAD
+          ref: values
+      destination:
+        name: 'k3d-{{ index .target.path.segments 2 }}'
+        namespace: '{{ .target.path.basename }}'
+      syncPolicy:
+        managedNamespaceMetadata:
+          labels:  # security baseline: Pod Security "restricted" on the namespace Argo creates
+            pod-security.kubernetes.io/enforce: restricted
+            pod-security.kubernetes.io/audit: restricted
+            pod-security.kubernetes.io/warn: restricted
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true  # Reloader's pod-template annotation stays unowned by Argo, so selfHeal leaves it
+        retry:
+          limit: 10
+          backoff:
+            duration: 15s
+            factor: 2
+            maxDuration: 3m
+  # Guard only: fail the render if the app repo sets anything but argocd.chart.targetRevision.
+  templatePatch: |
+    {{- range $k, $_ := .argocd }}
+    {{- if ne $k "chart" }}{{ fail (printf "deploy/base/default.yaml: argocd.%s is not allowed (only argocd.chart.targetRevision)" $k) }}{{ end }}
+    {{- end }}
+    {{- range $k, $_ := .argocd.chart }}
+    {{- if ne $k "targetRevision" }}{{ fail (printf "deploy/base/default.yaml: argocd.chart.%s is not allowed (the chart source is fixed in the ApplicationSet)" $k) }}{{ end }}
+    {{- end }}
+    metadata: {}

@@ -1,0 +1,2 @@
+# Per-cluster overrides for cert-manager on mgmt (upstream values under cert-manager:, wrapper chart). None today: see base/cert-manager/default.yaml.
+{}

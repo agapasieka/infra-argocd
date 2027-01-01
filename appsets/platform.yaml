@@ -1,0 +1,131 @@
+# One ApplicationSet for every platform component, ours or upstream.
+#   base/<comp>/default.yaml            the component: `argocd:` block (chart, namespace, sync options) + default values
+#   clusters/<cluster>/<comp>/values.yaml  that cluster's overrides; the folder existing means "install <comp> here"
+# -> one Application <comp>-<cluster> per pair (matrix: each clusters/<cluster>/<comp> folder x base/<comp>/default.yaml;
+# a cluster folder without a base/<comp>/default.yaml generates nothing).
+#
+# `argocd:` keys (all optional except chart):
+#   chart.repoURL + chart.name + chart.version (Helm repo) | chart.path + chart.targetRevision (Git)
+#   source: helm (default) | directory (plain YAML directory at chart.path; no values files are passed)
+#   releaseName, namespace, syncWave, createNamespace, serverSideApply, serverSideDiff, podSecurity (PSA level
+#   for the three namespace labels), ignoreDifferences (list, as in an Application), extraSyncOptions (list)
+# Helm sources get valueFiles [default.yaml, cluster values.yaml]; the chart ignores the extra `argocd:` key
+# (a chart with a strict values schema has to be wrapped in infra-helm-charts first).
+# Destination: mgmt is Argo CD's own cluster (in-cluster server URL), any other cluster is k3d-<cluster>.
+#
+# Applied by `make roots` (home-platform-lab) through appsets/kustomization.yaml, not by the self-managed argocd app.
+# Deleting this ApplicationSet deletes every Application it generated (owner references), and their
+# resources-finalizer prunes what they deployed: that is `make roots-off`.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          # First: the cluster folders (.target.path; segments [clusters, <cluster>, <comp>]). The first child's
+          # params win the matrix merge (goTemplate: mergo WithOverride), so no key inside a default.yaml can
+          # override .target.* (destination, name, cluster values path).
+          - git:
+              repoURL: https://github.com/agapasieka/infra-argocd.git
+              revision: HEAD
+              pathParamPrefix: target
+              directories:
+                - path: clusters/*/*
+          # Second, once per cluster folder: that component's default.yaml. Parameters: the file's contents
+          # (.argocd, .<chart values>) and .path (.path.basename = <comp>). pathParamPrefix above keeps the two
+          # Git generators' path params apart (a matrix fails on the clash otherwise).
+          - git:
+              repoURL: https://github.com/agapasieka/infra-argocd.git
+              revision: HEAD
+              files:
+                - path: 'base/{{ index .target.path.segments 2 }}/default.yaml'
+  template:
+    metadata:
+      name: '{{ .path.basename }}-{{ index .target.path.segments 1 }}'
+      namespace: argocd
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io  # roots-off deletes what this app deployed
+    spec:
+      project: argocd-project
+      destination: {}  # set in templatePatch
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        # Sibling Applications don't wait for each other's health, so retry covers the start-up gaps
+        # (CRDs not established yet, cert-manager webhook not ready).
+        retry:
+          limit: 10
+          backoff:
+            duration: 15s
+            factor: 2
+            maxDuration: 3m
+  # Optional fields come from `argocd:`. index/hasKey read keys that may be missing (missingkey=error fails on .x).
+  templatePatch: |
+    {{- $a := .argocd }}
+    {{- $cluster := index .target.path.segments 1 }}
+    {{- $opts := list }}
+    {{- if index $a "createNamespace" }}{{ $opts = append $opts "CreateNamespace=true" }}{{ end }}
+    {{- if index $a "serverSideApply" }}{{ $opts = append $opts "ServerSideApply=true" }}{{ end }}
+    {{- range (index $a "extraSyncOptions") }}{{ $opts = append $opts . }}{{ end }}
+    metadata:
+      annotations:
+        {{- if index $a "serverSideDiff" }}
+        argocd.argoproj.io/compare-options: ServerSideDiff=true
+        {{- end }}
+        {{- if hasKey $a "syncWave" }}
+        argocd.argoproj.io/sync-wave: {{ $a.syncWave | toString | quote }}
+        {{- end }}
+    spec:
+      destination:
+        {{- if eq $cluster "mgmt" }}
+        server: https://kubernetes.default.svc
+        {{- else }}
+        name: {{ printf "k3d-%s" $cluster | quote }}
+        {{- end }}
+        {{- with index $a "namespace" }}
+        namespace: {{ . | quote }}
+        {{- end }}
+      {{- if eq (index $a "source" | default "helm") "directory" }}
+      source:
+        repoURL: {{ $a.chart.repoURL | quote }}
+        targetRevision: {{ $a.chart.targetRevision | toString | quote }}
+        path: {{ $a.chart.path | quote }}
+      {{- else }}
+      sources:
+        - repoURL: {{ $a.chart.repoURL | quote }}
+          {{- if hasKey $a.chart "name" }}
+          chart: {{ $a.chart.name | quote }}
+          targetRevision: {{ $a.chart.version | toString | quote }}
+          {{- else }}
+          path: {{ $a.chart.path | quote }}
+          targetRevision: {{ $a.chart.targetRevision | toString | quote }}
+          {{- end }}
+          helm:
+            {{- with index $a "releaseName" }}
+            releaseName: {{ . | quote }}
+            {{- end }}
+            valueFiles:
+              - {{ printf "$values/%s/%s" .path.path .path.filename | quote }}
+              - {{ printf "$values/%s/values.yaml" .target.path.path | quote }}
+        - repoURL: https://github.com/agapasieka/infra-argocd.git
+          targetRevision: HEAD
+          ref: values
+      {{- end }}
+      {{- with index $a "ignoreDifferences" }}
+      ignoreDifferences: {{ toJson . }}
+      {{- end }}
+      syncPolicy:
+        {{- with index $a "podSecurity" }}
+        managedNamespaceMetadata:
+          labels:
+            pod-security.kubernetes.io/enforce: {{ . | quote }}
+            pod-security.kubernetes.io/audit: {{ . | quote }}
+            pod-security.kubernetes.io/warn: {{ . | quote }}
+        {{- end }}
+        syncOptions: {{ toJson $opts }}

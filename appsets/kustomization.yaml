@@ -1,0 +1,7 @@
+# The ApplicationSets. Applied by `make roots` in home-platform-lab (kubectl apply -k appsets/), deleted by
+# `make roots-off`. Not part of argocd/: the self-managed argocd app would re-create any ApplicationSet left out.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - platform.yaml
+  - apps/solar-system.yaml
