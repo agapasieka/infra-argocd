@@ -1,0 +1,65 @@
+name: lint
+
+# Merging to master deploys (Argo CD auto-syncs this repo), so this is the last check before a change goes live.
+# Hosted runner only: no cluster, no secrets. Tool versions and checksums: .github/scripts/install-tools.sh.
+# The render jobs fetch the charts over HTTPS at the refs the files name (infra-helm-charts, upstream Helm repos,
+# gateway-api) and the apps' deploy/ folders at HEAD (solar-system), as Argo CD does.
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  yamllint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-tools.sh yamllint
+      - run: yamllint --strict .
+
+  kustomize:
+    # kustomize build argocd/ and appsets/ + kubeconform (Argo CD CRD schemas).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-tools.sh kustomize kubeconform
+      - run: .github/scripts/render.sh kustomize
+
+  platform:
+    # Every clusters/<cluster>/<comp>/ rendered as appsets/platform.yaml does, then kubeconform.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-tools.sh helm kubeconform yq
+      - run: .github/scripts/render.sh platform
+
+  apps:
+    # Every env of every appsets/apps/<app>.yaml, from the app repo's HEAD, then kubeconform.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-tools.sh helm kubeconform yq
+      - run: .github/scripts/render.sh apps
+
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-tools.sh actionlint shellcheck
+      # actionlint runs shellcheck on every run: block; the scripts get their own pass.
+      - run: actionlint
+      - run: shellcheck .github/scripts/*.sh
