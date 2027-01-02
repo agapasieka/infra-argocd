@@ -50,7 +50,15 @@ kc() {
 # arguments: accept only plain values (no leading "-", no other scheme than https, no ".." in paths).
 valid_url() { [[ "$1" =~ ^https://[A-Za-z0-9./_-]+$ ]]; }
 valid_ref() { [[ "$1" =~ ^[A-Za-z0-9._/-]+$ && "$1" != -* ]]; }
-valid_path() { valid_ref "$1" && [[ "/$1/" != */../* ]]; }
+valid_path() { valid_ref "$1" && [[ "$1" != /* && "/$1/" != */../* ]]; }  # relative, no ..
+valid_glob() { [[ "$1" =~ ^[A-Za-z0-9._/*-]+$ && "$1" != -* && "$1" != /* && "/$1/" != */../* ]]; }
+valid_chart_name() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ && "$1" != -* && "$1" != *..* ]]; }  # Helm repo chart: no /, no ..
+# inside <path> <root>: the path (symlinks resolved) is <root> or below it.
+inside() {
+  local p r
+  p=$(realpath "$1" 2>/dev/null) && r=$(realpath "$2" 2>/dev/null) || return 1
+  [[ "$p" == "$r" || "$p" == "$r"/* ]]
+}
 valid_name() { [[ "$1" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; }  # release name / namespace (DNS-1123)
 # check <what> <value> <validator>: prints why it is invalid, fails; silent when valid.
 check() {
@@ -58,6 +66,9 @@ check() {
   case "$3" in
     valid_url) echo "invalid $1 '$2' (must be https://, letters, digits, ./_- only)" ;;
     valid_name) echo "invalid $1 '$2' (lowercase letters, digits, . and -; no leading/trailing -)" ;;
+    valid_chart_name) echo "invalid $1 '$2' (letters, digits, ._- only, no leading -, no ..)" ;;
+    valid_path) echo "invalid $1 '$2' (relative: letters, digits, ./_- only, no leading / or -, no ..)" ;;
+    valid_glob) echo "invalid $1 '$2' (relative: letters, digits, ./_-* only, no leading / or -, no ..)" ;;
     *) echo "invalid $1 '$2' (letters, digits, ./_- only, no leading -, no ..)" ;;
   esac
   return 1
@@ -82,7 +93,7 @@ fetch_git() {
 # fetch_chart <repoURL> <name> <version>: helm pull from a Helm repo, cached; prints the chart directory.
 fetch_chart() {
   local repo=$1 name=$2 version=$3 dir
-  check repoURL "$repo" valid_url >&2 && check "chart name" "$name" valid_ref >&2 &&
+  check repoURL "$repo" valid_url >&2 && check "chart name" "$name" valid_chart_name >&2 &&
     check version "$version" valid_ref >&2 || return 1
   dir="$work/charts/$(printf '%s_%s_%s' "$repo" "$name" "$version" | tr -c 'A-Za-z0-9.-' '_')"
   if [[ ! -d "$dir/$name" ]]; then
@@ -158,7 +169,7 @@ render_component() {
       check namespace "$ns" valid_name &&
       { [[ -z "$rev" ]] || check "argocd.chart.targetRevision (ref)" "$rev" valid_ref; } &&
       { [[ -z "$version" ]] || check "argocd.chart.version" "$version" valid_ref; } &&
-      { [[ -z "$name" ]] || check "argocd.chart.name" "$name" valid_ref; } &&
+      { [[ -z "$name" ]] || check "argocd.chart.name" "$name" valid_chart_name; } &&
       { [[ -z "$path" ]] || check "argocd.chart.path" "$path" valid_path; }
   ); then
     fail "$app: $base: $why"; return
@@ -176,9 +187,14 @@ render_component() {
       if [[ ! -d "$src/$path" ]]; then
         echo "::endgroup::"; fail "$app: $path does not exist in $repo at $rev"; return
       fi
+      if ! inside "$src/$path" "$src"; then
+        echo "::endgroup::"; fail "$app: $path resolves outside $repo (symlink?)"; return
+      fi
       : >"$out"
       for k in "$src/$path"/*.yaml "$src/$path"/*.yml "$src/$path"/*.json; do
-        [[ -f "$k" ]] && { cat "$k"; echo; echo "---"; } >>"$out"
+        [[ -f "$k" ]] || continue
+        inside "$k" "$src" || { echo "::endgroup::"; fail "$app: ${k#"$src"/} resolves outside $repo (symlink?)"; return; }
+        { cat "$k"; echo; echo "---"; } >>"$out"
       done
       ;;
     helm)
@@ -197,6 +213,7 @@ render_component() {
         fi
         chart="$src/$path"
         [[ -f "$chart/Chart.yaml" ]] || { echo "::endgroup::"; fail "$app: no chart at $path in $repo at $rev"; return; }
+        inside "$chart" "$src" || { echo "::endgroup::"; fail "$app: $path resolves outside $repo (symlink?)"; return; }
       fi
       echo "helm template $release ($repo ${name:-$path} ${version:-$rev}) -n $ns -f $base -f $values"
       if ! helm template --namespace "$ns" --include-crds --kube-version "$KUBE_VERSION" \
@@ -261,7 +278,9 @@ render_app() {
     check "sources[0].repoURL" "$chart_repo" valid_url &&
       check "sources[0].path" "$chart_path" valid_path &&
       check "sources[1].repoURL" "$values_repo" valid_url &&
-      check "sources[1].targetRevision" "$values_rev" valid_ref
+      check "sources[1].targetRevision" "$values_rev" valid_ref &&
+      check "generators[1].git.files[0].path" "$base_rel" valid_path &&
+      check "generators[0].git.directories[0].path" "$dirs_glob" valid_glob
   ); then
     fail "$appset: $why"; return
   fi
@@ -274,6 +293,7 @@ render_app() {
   if ! vsrc=$(fetch_git "$values_repo" "$values_rev"); then fail "$appset: cannot fetch $values_repo at $values_rev"; return; fi
   base="$vsrc/$base_rel"
   [[ -f "$base" ]] || { fail "$appset: $values_repo has no $base_rel"; return; }
+  inside "$base" "$vsrc" || { fail "$appset: $base_rel resolves outside $values_repo (symlink?)"; return; }
   # The ApplicationSet's templatePatch guard.
   bad=$(unknown_keys "$base" '.argocd // {}' chart)
   [[ -z "$bad" ]] || { fail "$appset: $base_rel: argocd.$bad is not allowed (only argocd.chart.targetRevision)"; return; }
@@ -284,12 +304,17 @@ render_app() {
   why=$(check "argocd.chart.targetRevision (ref)" "$rev" valid_ref) || { fail "$appset: $base_rel: $why"; return; }
   if ! chart=$(fetch_git "$chart_repo" "$rev"); then fail "$appset: cannot fetch $chart_repo at $rev"; return; fi
   chart="$chart/$chart_path"
+  [[ -f "$chart/Chart.yaml" ]] || { fail "$appset: no chart at $chart_path in $chart_repo at $rev"; return; }
+  inside "$chart" "${chart%/"$chart_path"}" || { fail "$appset: $chart_path resolves outside $chart_repo (symlink?)"; return; }
 
   local found=0
+  # $dirs_glob is unquoted on purpose (it is the generator's glob); valid_glob allowed only [A-Za-z0-9._/*-].
+  # shellcheck disable=SC2231
   for envdir in "$vsrc"/$dirs_glob/; do
     [[ -d "$envdir" ]] || continue
     found=1
     envdir=${envdir%/}
+    inside "$envdir" "$vsrc" || { fail "$appset: ${envdir#"$vsrc"/} resolves outside $values_repo (symlink?)"; continue; }
     env=${envdir#"$vsrc"/}
     release=$(expand "$nametpl" "$env") || { fail "$appset: cannot expand metadata.name"; return; }
     ns=$(expand "$nstpl" "$env") || { fail "$appset: cannot expand destination.namespace"; return; }
@@ -311,7 +336,8 @@ render_app() {
     echo "::endgroup::"
     echo "ok: $release"
   done
-  [[ $found -eq 1 ]] || echo "note: $appset: no $dirs_glob folders in $values_repo (generates nothing)"
+  # Zero folders = the ApplicationSet generates nothing, and Argo CD deletes (and prunes) every Application it made.
+  [[ $found -eq 1 ]] || fail "$appset: no $dirs_glob folders in $values_repo at $values_rev: the ApplicationSet would generate nothing and delete its Applications (typo in directories[0].path?)"
 }
 
 cmd_apps() {
