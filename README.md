@@ -92,8 +92,6 @@ the only cluster-scoped objects allowed are the Namespaces `dev` and `staging`: 
 `CreateNamespace=true` creates against the project like any other resource, so an empty list would fail every sync. A new app: add its repo to `sourceRepos`, copy `appsets/apps/solar-system.yaml`, and
 add it to `appsets/kustomization.yaml`.
 
-Parked components and apps live in [`later/`](later/README.md) in the same shape; no ApplicationSet reads it.
-
 ## Applying the ApplicationSets
 
 `appsets/` is applied by `make roots` in home-platform-lab (`kubectl apply -k appsets/`) and removed by
